@@ -52,12 +52,15 @@ static void tick(struct tm& t) {
   fakeMillis += 1000;
 }
 
-static void setWeather(const char* icon, const char* main, const char* desc, float temp, const char* diff = "어제보다 1도 낮아요", int8_t pm10g = 2, int8_t pm25g = 2) {
+static void setWeather(const char* icon, const char* main, const char* desc, float temp, const char* diff = "어제보다 1도 낮아요", int8_t pm10g = 2, int8_t pm25g = 2,
+                       int8_t runGrade = 2, int8_t runScore = 78, int8_t runBestHour = 18, int8_t runBestScore = 80, int8_t pop = 10) {
   wx.valid = true; wx.temp = temp; wx.feels = temp - 1.6f; wx.tempMin = temp - 6; wx.tempMax = temp + 3;
   wx.humidity = 64; wx.wind = 4.2f; wx.main = main; wx.desc = desc; wx.icon = icon; wx.cityName = "서울";
   wx.tempDiff = diff;
   wx.pm10 = pm10g == 4 ? 160 : 41; wx.pm25 = pm25g == 4 ? 85 : 33;
   wx.pm10Grade = pm10g; wx.pm25Grade = pm25g;
+  wx.runGrade = runGrade; wx.runScore = runScore;
+  wx.runBestHour = runBestHour; wx.runBestScore = runBestScore; wx.popNow = pop;
   wx.lastSuccess = (wx.version == 0 && fakeMillis >= 180000) ? fakeMillis - 180000 : fakeMillis;
   wx.version++;
 }
@@ -79,7 +82,7 @@ static void fresh(int face, const struct tm& t, const std::string& name) {
 
 int main(int argc, char** argv) {
   outDir = argc > 1 ? argv[1] : ".";
-  const char* names[] = {"classic", "weather", "photo", "dial", "simple", "forecast", "flip"};
+  const char* names[] = {"classic", "weather", "photo", "dial", "simple", "forecast", "flip", "running"};
   setWeather("03d", "구름많음", "구름 많음", 21.4f);
   setForecast({"10d", "01d", "04d", "11d"});
 
@@ -95,7 +98,7 @@ int main(int argc, char** argv) {
     faceDraw(f, t, true);
     for (int s = 0; s < 150; ++s) {
       tick(t);
-      if (s == 40) setWeather("10d", "비", "약한 비", 18.2f);
+      if (s == 40) setWeather("10d", "비", "약한 비", 18.2f, "어제보다 2도 낮아요", 2, 2, 0, 22, 21, 30, 80);
       if (s == 41) setForecast({"10d", "01d", "04d", "11d"});
       faceDraw(f, t, true);
     }
@@ -125,6 +128,20 @@ int main(int argc, char** argv) {
   fresh(FACE_FLIP, at(9, 5, 7), "variant_flip_24h");
   fresh(FACE_DIAL, at(3, 40, 15), "variant_dial_340");
   cfg.hour12 = true; cfg.celsius = true;
+
+  // Running face variants: 최적 / 좋음 / 별로 안 좋음 / 안 좋음
+  setWeather("01d", "맑음", "맑음", 15.6f, "어제와 기온이 같아요", 1, 1, 3, 95, 9, 95, 0);
+  wx.humidity = 55; wx.wind = 1.5f;
+  fresh(FACE_RUNNING, at(7, 30, 0), "variant_running_optimal");
+  setWeather("02d", "구름", "구름 조금", 10.6f, "어제보다 1도 낮아요", 2, 2, 2, 78, 18, 80, 10);
+  wx.humidity = 67; wx.wind = 2.2f;
+  fresh(FACE_RUNNING, at(15, 10, 0), "variant_running_good");
+  setWeather("04d", "흐림", "흐림", 3.6f, "어제보다 3도 낮아요", 2, 2, 1, 50, 15, 55, 20);
+  wx.humidity = 72; wx.wind = 4.5f;
+  fresh(FACE_RUNNING, at(14, 5, 0), "variant_running_fair");
+  setWeather("10d", "비", "강한 비", -2.4f, "어제보다 5도 낮아요", 4, 4, 0, 15, 18, 20, 80);
+  wx.humidity = 90; wx.wind = 11.5f;
+  fresh(FACE_RUNNING, at(18, 0, 0), "variant_running_bad");
 
   // 4. Custom faces (integrations): the settings page's example, and one using
   // variables, a bar and transparent text; then the incremental check for both.
@@ -166,7 +183,7 @@ int main(int argc, char** argv) {
     for (int s = 0; s < 150; ++s) {
       tick(t);
       if (s == 30) previewVars = {{"solar", "4.1"}, {"cap", "6.6"}, {"pct", "62"}};
-      if (s == 40) setWeather("10d", "비", "약한 비", 18.2f);
+      if (s == 40) setWeather("10d", "비", "약한 비", 18.2f, "어제보다 2도 낮아요", 2, 2, 0, 22, 21, 30, 80);
       faceDraw(FACE_CUSTOM, t, true);
     }
     std::vector<uint16_t> inc(clockDisplay().fb, clockDisplay().fb + TFT_eSPI::W * TFT_eSPI::H);

@@ -121,3 +121,34 @@
 - [x] `uv run --with pillow python3 tests/face_preview/run_face_preview.py`: PASS (`0`픽셀 차이, `매우나쁨` 최장 문자열 겹침 없음 확인)
 - [x] 실기기(`http://172.30.1.82/`) `V1.3.2-kr.4` OTA 배포 및 `야탑1동` `pm10: 41 (보통)`, `pm25: 33 (보통)` 수신 확인
 - [x] 스크린샷([kr_faces.png](images/kr_faces.png), [kr_settings-overview.png](images/kr_settings-overview.png)) 갱신 완료
+
+---
+
+## v1.3.2-kr.5 개선 작업 (2026-12-04)
+
+### 1. 달리기 날씨 전용 페이스 (`FACE_RUNNING`, 7번 화면) 추가
+- [x] 기상청/공공데이터포털에 공식 '달리기 지수' API가 부재함을 확인 후, 기존 10분 실황(`current-weather.do` 체감온도·습도·풍속·1시간강수량 `rn-hr1`·PM10/PM2.5)과 당일 3시간 예보(`queryDFS.jsp`)를 조합한 자체 달리기 지수 산출(`0~100점`, 4단계 등급: `안 좋음` / `별로 안 좋음` / `좋음` / `최적`) 구현 (`src/weather.h`, `src/weather.cpp`)
+- [x] 당일 3시간 슬롯(`06~24시`) 중 최적 시간대(`최적 시간 HH~HH시` / `추천 시간 HH~HH시`) 또는 악천후 시 `"오늘은 달리기 안좋아요."` 배너 표시
+- [x] 플래시 예산 확보: `Config::load()`/`Config::save()`를 `src/main.cpp`로 아웃라인화하고 `String` 기반 JSON 직렬화·역직렬화로 `fs::File` ArduinoJson 템플릿을 제거하여 ~5.2 KB 회수 (`src/config.h`, `src/main.cpp`, `src/faces.cpp`)
+- [x] `FACE_RUNNING` 전용 러너 원형 게이지 아이콘(등급별 색상, `최적` 속도선, `안 좋음` 사선), 상단 날짜/시각 + `N분전 갱신됨`, 하단 2×2 세부 지표(`체감`, `습도`, `바람`, `강수`) 및 미세/초미세먼지 요약 구현 (`src/faces.cpp`, `src/faces.h`, `src/integrations.cpp`)
+- [x] 웹 UI(`web/index.html`)에 `달리기` 페이스 카드·전환 칩(`faceMask = 0xff`) 및 상태 개요 요약 추가, `/status` JSON에 `pop`, `runScore`, `runGrade`, `runBestHour`, `runBestScore` 노출
+
+### 2. 빌드·테스트·시각 검수
+- [x] `uvx --from platformio pio run`: `firmware.bin` = `514,656 B` (한도 `516,096 B`, 여유 `1,440 B`), RAM `44,084 B` (53.8%)
+- [x] `python3 tests/run_safety_tests.py`: PASS
+- [x] `uv run --with pillow python3 tests/face_preview/run_face_preview.py`: PASS (`0`픽셀 차이, `variant_running_optimal`/`good`/`fair`/`bad` 4종 시각 검수 완료)
+- [x] 실기기(`http://172.30.1.82/`) `V1.3.2-kr.5` OTA 배포 성공 (`recovery: false`, `heap: 25,392 B`, `heapLow: 24,432 B`, `야탑1동` `runScore: 92`, `runGrade: 3 (최적)`, `runBestHour: 18 (15~18시)`)
+
+---
+
+## v1.3.2-kr.6 개선 작업 (2026-12-04)
+
+### 1. 기상청 스트림 조기 종료 버그 수정 + 미세·초미세먼지 달리기 지수 반영 강화
+- [x] **원인 규명**: `current-weather.do` 응답에 빈 줄(`\n`)이 연속으로 포함되어 `readBytesUntil('\n', ...)`가 `0`을 반환할 때 다음 TCP 패킷이 아직 도착하지 않으면(`!n && !s.available()`) 루프가 조기 종료되어 하단의 `(PM2.5)`·`(PM10)` 파싱이 누락되는 현상 확인 (`src/weather.cpp`)
+- [x] `fetchKmaCurrent()`(384 B 버퍼, 8초 데드라인)와 `fetchKma()`(10초 데드라인) 스트림 루프를 `if (!s.available()) { delay(1); continue; }` + `if (!n) continue;` 방식으로 수정하여 빈 줄/TCP 세그먼트 경계에서도 끝까지 파싱되도록 개선
+- [x] `calcRunScore()` 미세먼지/초미세먼지(`max(pm10Grade, pm25Grade)`) 페널티 강화:
+  - `좋음(1)`: `0` / `보통(2)`: `-12` / `나쁨(3)`: `-65` 및 최대 `35점` 상한(`안 좋음` 강제, `"오늘은 달리기 안좋아요."`) / `매우나쁨(4)`: `-85` 및 최대 `15점` 상한(`안 좋음` 강제)
+- [x] 빌드·테스트·실기기(`http://172.30.1.82/`) 검증:
+  - `firmware.bin` = `514,816 B` (여유 `1,280 B`), RAM `44,084 B` (53.8%)
+  - `run_safety_tests.py`: PASS, `run_face_preview.py`: PASS (`0`픽셀 차이)
+  - 실기기 `V1.3.2-kr.6` OTA 배포 후 `야탑1동` `pm10: 45 (보통)`, `pm25: 30 (보통)` 정상 수신 및 `runScore: 81`, `runGrade: 2 (좋음)`, `runBestHour: 18 (15~18시)` 반영 확인

@@ -1,7 +1,5 @@
 #pragma once
 #include <Arduino.h>
-#include <ArduinoJson.h>
-#include <LittleFS.h>
 
 // Persistent configuration. Mirrors the stock /config JSON keys so the existing
 // web UI (and expectations) line up. Stored at /config.json in LittleFS.
@@ -26,7 +24,7 @@ struct Config {
   bool   mile        = false;
   int    theme       = 0;            // 0=Classic 1=Weather 2=Photo 3=Dial 4=Simple 5=Forecast 6=Flip
   int    themeInterval = 10;         // seconds; 0 = no rotation
-  int    faceMask    = 0x7f;         // bit n set = face n takes part in rotation
+  int    faceMask    = 0xff;         // bit n set = face n takes part in rotation
   int    brightness  = 60;           // 0..100
   bool   nightMode   = true;
   bool   nightAuto   = false;          // dim from sunset to sunrise instead of fixed hours
@@ -49,87 +47,8 @@ struct Config {
   int    mqttPort = 1883;
   String apiKey;                     // for scripts calling the faces API; never exported
 
-  bool load() {
-    if (!LittleFS.exists("/config.json")) return false;
-    File f = LittleFS.open("/config.json", "r");
-    if (!f) return false;
-    JsonDocument doc;
-    if (deserializeJson(doc, f)) { f.close(); return false; }
-    f.close();
-    ssid        = doc["ssid"]        | ssid;
-    password    = doc["password"]    | password;
-    city        = doc["city"]        | city;
-    ntp         = doc["ntp"]         | ntp;
-    if (doc["lat5"].is<long>() && doc["lon5"].is<long>()) {   // 1e-5 degrees
-      lat = (doc["lat5"].as<long>()) / 1e5f;
-      lon = (doc["lon5"].as<long>()) / 1e5f;
-    }
-    geoName     = doc["geoname"]     | geoName;
-    geoFor      = doc["geofor"]      | geoFor;
-    dongCode    = doc["dongcode"]    | dongCode;
-    timezoneMin = doc["timezone"]    | timezoneMin;
-    tz          = doc["tz"]          | tz;
-    wxProvider  = doc["wxprovider"]  | wxProvider;
-    kmaKey      = doc["kmakey"]      | kmaKey;
-    celsius     = doc["celsius"]     | celsius;
-    hour12      = doc["hour12"]      | hour12;
-    mile        = doc["mile"]        | mile;
-    theme       = doc["theme"]       | theme;
-    themeInterval = doc["themeInterval"] | themeInterval;
-    faceMask    = doc["faces"]       | faceMask;
-    brightness  = doc["brightness"]  | brightness;
-    nightMode   = doc["nightmode"]   | nightMode;
-    nightAuto   = doc["nightauto"]   | nightAuto;
-    nightBrightness = doc["nightbrightness"] | nightBrightness;
-    startHour   = doc["starttime"]   | startHour;
-    stopHour    = doc["stoptime"]    | stopHour;
-    color1      = doc["color1"]      | color1;
-    color2      = doc["color2"]      | color2;
-    color3      = doc["color3"]      | color3;
-    photoInterval = doc["photointerval"] | photoInterval;
-    photoClock  = doc["photoclock"]  | photoClock;
-    photoOff    = doc["photooff"]    | photoOff;
-    customFace  = doc["customface"]  | customFace;
-    facesApi    = doc["facesapi"]    | facesApi;
-    haCompat    = doc["hacompat"]    | haCompat;
-    mqttOn      = doc["mqtt"]        | mqttOn;
-    mqttHost    = doc["mqtthost"]    | mqttHost;
-    mqttPort    = doc["mqttport"]    | mqttPort;
-    mqttUser    = doc["mqttuser"]    | mqttUser;
-    mqttPass    = doc["mqttpass"]    | mqttPass;
-    mqttBase    = doc["mqttbase"]    | mqttBase;
-    apiKey      = doc["apikey"]      | apiKey;
-    return true;
-  }
-
-  bool save() {
-    JsonDocument doc;
-    doc["ssid"] = ssid;           doc["password"] = password;
-    doc["city"] = city;           doc["ntp"] = ntp;
-    doc["timezone"] = timezoneMin;
-    // Integers, not floats: saves pulling a float writer into the file path.
-    if (!isnan(lat) && !isnan(lon)) { doc["lat5"] = lroundf(lat * 1e5f); doc["lon5"] = lroundf(lon * 1e5f); }
-    doc["geoname"] = geoName; doc["geofor"] = geoFor;
-    doc["dongcode"] = dongCode;
-    doc["tz"] = tz;
-    doc["wxprovider"] = wxProvider; doc["kmakey"] = kmaKey;
-    doc["celsius"] = celsius;     doc["hour12"] = hour12;   doc["mile"] = mile;
-    doc["theme"] = theme;         doc["themeInterval"] = themeInterval;
-    doc["faces"] = faceMask;
-    doc["brightness"] = brightness;
-    doc["nightmode"] = nightMode; doc["nightauto"] = nightAuto; doc["nightbrightness"] = nightBrightness;
-    doc["starttime"] = startHour; doc["stoptime"] = stopHour;
-    doc["color1"] = color1;       doc["color2"] = color2;   doc["color3"] = color3;
-    doc["photointerval"] = photoInterval; doc["photoclock"] = photoClock; doc["photooff"] = photoOff; doc["customface"] = customFace;
-    doc["facesapi"] = facesApi;   doc["hacompat"] = haCompat; doc["mqtt"] = mqttOn;
-    doc["mqtthost"] = mqttHost;   doc["mqttport"] = mqttPort; doc["mqttuser"] = mqttUser;
-    doc["mqttpass"] = mqttPass;   doc["mqttbase"] = mqttBase; doc["apikey"] = apiKey;
-    File f = LittleFS.open("/config.json", "w");
-    if (!f) return false;
-    serializeJson(doc, f);
-    f.close();
-    return true;
-  }
+  bool load();
+  bool save();
 };
 
 extern Config cfg;   // defined in main.cpp

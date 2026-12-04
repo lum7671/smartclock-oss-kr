@@ -72,6 +72,77 @@ const char* airLabel(int8_t g) {
   return (g >= 1 && g <= 4) ? L[g] : L[0];
 }
 
+void drawAirRow(int y, uint16_t bg) {
+  auto itemW = [&](const char* lbl, int8_t g) -> int {
+    return g > 0 ? 11 + uiTextWidth(D(), lbl, 2) + 4 + uiTextWidth(D(), airLabel(g), 2) : 0;
+  };
+  int w1 = itemW("미세", wx.pm10Grade), w2 = itemW("초미세", wx.pm25Grade);
+  int gap = (w1 && w2) ? ((w1 + w2 + 8 > 232) ? 4 : 8) : 0;
+  int ax = 120 - (w1 + gap + w2) / 2;
+  auto drawItem = [&](const char* lbl, int8_t g) {
+    if (g <= 0) return;
+    uint16_t c = airColor(g);
+    D().fillSmoothCircle(ax + 4, y, 4, c, bg);
+    ax += 11;
+    ax += uiDrawText(D(), lbl, ax, y, 2, MUTED, bg, ML_DATUM);
+    ax += 4;
+    ax += uiDrawText(D(), airLabel(g), ax, y, 2, c, bg, ML_DATUM);
+    ax += gap;
+  };
+  drawItem("미세", wx.pm10Grade);
+  drawItem("초미세", wx.pm25Grade);
+}
+
+uint16_t runColor(int8_t g) {
+  switch (g) {
+    case 3: return 0x2F52;   // 최적 (에메랄드)
+    case 2: return 0x4DBF;   // 좋음 (하늘)
+    case 1: return 0xFCE4;   // 별로 안 좋음 (주황)
+    case 0: return 0xFA08;   // 안 좋음 (코랄 레드)
+    default: return MUTED;
+  }
+}
+
+const char* runLabel(int8_t g) {
+  static const char* const L[] = {"안 좋음", "별로 안 좋음", "좋음", "최적"};
+  return (g >= 0 && g <= 3) ? L[g] : "--";
+}
+
+void ring(int x, int y, int r, int w, int value, int max, uint16_t c, uint16_t track, uint16_t bg) {
+  int ir = std::max(0, r - w);
+  D().drawSmoothArc(x, y, r, ir, 0, 360, track, bg);
+  if (max <= 0 || value <= 0) return;
+  int deg = std::min(360, value * 360 / max);
+  // TFT_eSPI arcs start at 6 o'clock; progress starts at 12, so 180 + deg, split at 360.
+  if (deg >= 360) { D().drawSmoothArc(x, y, r, ir, 0, 360, c, bg); return; }
+  int end = 180 + deg;
+  if (end <= 360) D().drawSmoothArc(x, y, r, ir, 180, end, c, bg);
+  else { D().drawSmoothArc(x, y, r, ir, 180, 360, c, bg); D().drawSmoothArc(x, y, r, ir, 0, end - 360, c, bg); }
+}
+
+void runnerIcon(int cx, int cy, int8_t grade, int8_t score, uint16_t color, uint16_t bg) {
+  ring(cx, cy, 31, 4, std::max<int>(score, 8), 100, color, PANEL_HI, bg);
+  D().fillSmoothCircle(cx, cy, 25, PANEL, bg);
+  uint16_t fg = grade == 0 ? MUTED : WHITE;
+  D().fillSmoothCircle(cx + 5, cy - 12, 4, fg, PANEL);
+  D().drawWedgeLine(cx + 3, cy - 6, cx - 2, cy + 4, 2.4f, 2.0f, fg, PANEL);
+  D().drawWedgeLine(cx + 2, cy - 5, cx + 9, cy - 1, 1.6f, 1.6f, fg, PANEL);
+  D().drawWedgeLine(cx + 9, cy - 1, cx + 13, cy - 6, 1.4f, 1.4f, fg, PANEL);
+  D().drawWedgeLine(cx + 1, cy - 5, cx - 6, cy - 2, 1.6f, 1.6f, fg, PANEL);
+  D().drawWedgeLine(cx - 6, cy - 2, cx - 10, cy + 3, 1.4f, 1.4f, fg, PANEL);
+  D().drawWedgeLine(cx - 1, cy + 4, cx + 7, cy + 8, 2.0f, 2.0f, fg, PANEL);
+  D().drawWedgeLine(cx + 7, cy + 8, cx + 5, cy + 16, 1.6f, 1.6f, fg, PANEL);
+  D().drawWedgeLine(cx - 2, cy + 4, cx - 9, cy + 10, 2.0f, 2.0f, fg, PANEL);
+  D().drawWedgeLine(cx - 9, cy + 10, cx - 15, cy + 13, 1.6f, 1.6f, fg, PANEL);
+  if (grade == 3) {
+    D().drawWedgeLine(cx - 18, cy - 8, cx - 10, cy - 8, 1.3f, 1.3f, color, PANEL);
+    D().drawWedgeLine(cx - 16, cy - 2, cx - 10, cy - 2, 1.3f, 1.3f, color, PANEL);
+  }
+  if (grade == 0) {
+    D().drawWedgeLine(cx - 17, cy - 17, cx + 17, cy + 17, 2.2f, 2.2f, color, PANEL);
+  }
+}
+
 int clockHour(const struct tm& t) {
   int h = t.tm_hour;
   if (cfg.hour12) { h %= 12; if (!h) h = 12; }
@@ -359,26 +430,7 @@ void weather(const struct tm& t, bool force) {
   int descY = hasAir ? (wx.tempDiff.length() ? 138 : 148) : (wx.tempDiff.length() ? 152 : 164);
   text(desc.c_str(), 120, descY, uiTextWidth(D(), desc.c_str(), 4) <= 228 ? 4 : 2, cfg.color2, BG, MC_DATUM);
   if (wx.tempDiff.length()) text(wx.tempDiff.c_str(), 120, hasAir ? 161 : 176, 2, cfg.color3, BG, MC_DATUM);
-  if (hasAir) {
-    auto itemW = [&](const char* lbl, int8_t g) -> int {
-      return g > 0 ? 11 + uiTextWidth(D(), lbl, 2) + 4 + uiTextWidth(D(), airLabel(g), 2) : 0;
-    };
-    int w1 = itemW("미세", wx.pm10Grade), w2 = itemW("초미세", wx.pm25Grade);
-    int gap = (w1 && w2) ? ((w1 + w2 + 8 > 232) ? 4 : 8) : 0;
-    int ax = 120 - (w1 + gap + w2) / 2;
-    auto drawItem = [&](const char* lbl, int8_t g) {
-      if (g <= 0) return;
-      uint16_t c = airColor(g);
-      D().fillSmoothCircle(ax + 4, 181, 4, c, BG);
-      ax += 11;
-      ax += uiDrawText(D(), lbl, ax, 181, 2, MUTED, BG, ML_DATUM);
-      ax += 4;
-      ax += uiDrawText(D(), airLabel(g), ax, 181, 2, c, BG, ML_DATUM);
-      ax += gap;
-    };
-    drawItem("미세", wx.pm10Grade);
-    drawItem("초미세", wx.pm25Grade);
-  }
+  if (hasAir) drawAirRow(181, BG);
   const char* labels[] = {"체감", "습도", "풍속"};
   for (int i = 0; i < 3; ++i) text(labels[i], 42 + i * 78, 200, 2, MUTED, BG, MC_DATUM);
   temp(42, 224, displayTemp(wx.feels), 4, WHITE, BG);
@@ -489,6 +541,85 @@ void flip(const struct tm& t, bool force) {
       temp(130, 225, displayTemp(wx.temp), 2, MUTED, BG);
     }
     wxv = wx.version;
+  }
+}
+
+// ---- 7 Running: running weather grade, icon, best window, details ---------------
+void running(const struct tm& t, bool force) {
+  static int min = -1, ageMin = -2;
+  static uint32_t wxv = ~0u;
+  if (force) { min = -1; ageMin = -2; wxv = ~0u; }
+  if (t.tm_min != min) {
+    char tb[8], hdr[24];
+    smallTime(tb, sizeof(tb), t);
+    snprintf(hdr, sizeof(hdr), "%d/%d(%s) %s", t.tm_mon + 1, t.tm_mday, DAY_SHORT[t.tm_wday], tb);
+    text(hdr, 10, 13, 2, WHITE, BG, ML_DATUM, 120);
+    min = t.tm_min;
+  }
+  int curAge = (wx.valid && wx.lastSuccess) ? (int)((millis() - wx.lastSuccess) / 60000UL) : -1;
+  if (curAge != ageMin || wx.version != wxv) {
+    char ab[24];
+    if (formatWxAge(ab, sizeof(ab))) text(ab, 230, 13, 2, 0x73AE, BG, MR_DATUM, 106);
+    else D().fillRect(124, 5, 110, 17, BG);
+    ageMin = curAge;
+  }
+  if (wx.version == wxv) return;
+  wxv = wx.version;
+  D().fillRect(0, 26, 240, 214, BG);
+  D().drawFastHLine(10, 26, 220, PANEL_HI);
+  if (!wx.valid || wx.runGrade < 0) {
+    cloud(120, 92, 84, DIM, BG);
+    weatherPlaceholder("달리기 정보 없음");
+    return;
+  }
+
+  uint16_t rc = runColor(wx.runGrade);
+  runnerIcon(120, 65, wx.runGrade, wx.runScore, rc, BG);
+  text(runLabel(wx.runGrade), 120, 113, 4, rc, BG, MC_DATUM);
+
+  D().fillSmoothRoundRect(10, 132, 220, 27, 9, PANEL, BG);
+  if (wx.runBestHour >= 6 && wx.runBestScore >= 62) {
+    char bt[32];
+    int startH = wx.runBestHour - 3;
+    snprintf(bt, sizeof(bt), "%s %02d~%02d시", wx.runBestScore >= 82 ? "최적 시간" : "추천 시간", startH, (int)wx.runBestHour);
+    text(bt, 120, 146, 2, wx.runBestScore >= 82 ? runColor(3) : runColor(2), PANEL, MC_DATUM);
+  } else if (wx.runBestHour < 0 && wx.runGrade >= 2) {
+    text("지금 달리기 좋아요", 120, 146, 2, rc, PANEL, MC_DATUM);
+  } else {
+    text("오늘은 달리기 안좋아요.", 120, 146, 2, wx.runGrade == 0 ? runColor(0) : runColor(1), PANEL, MC_DATUM);
+  }
+
+  D().fillSmoothRoundRect(10, 165, 220, 45, 10, PANEL, BG);
+  auto kv = [&](int x, int y, const char* k, const char* v, uint16_t vc) {
+    uiDrawText(D(), k, x, y, 2, MUTED, PANEL, ML_DATUM);
+    uiDrawText(D(), v, x + uiTextWidth(D(), k, 2) + 4, y, 2, vc, PANEL, ML_DATUM);
+  };
+  char b[20];
+  snprintf(b, sizeof(b), "%d°", displayTemp(wx.feels));
+  kv(20, 178, "체감", b, WHITE);
+  snprintf(b, sizeof(b), "%d%%", wx.humidity);
+  kv(126, 178, "습도", b, WHITE);
+
+  int w10 = (int)lroundf((cfg.mile ? wx.wind * 2.237f : wx.wind) * 10.0f);
+  const char* wu = cfg.mile ? "mph" : "m/s";
+  if (w10 >= 100) snprintf(b, sizeof(b), "%d%s", (w10 + 5) / 10, wu);
+  else snprintf(b, sizeof(b), "%d.%d%s", w10 / 10, w10 % 10, wu);
+  kv(20, 198, "바람", b, WHITE);
+
+  int ic = wx.icon.length() >= 2 ? wx.icon.substring(0, 2).toInt() : 0;
+  if (ic == 9 || ic == 10 || ic == 11 || ic == 13) {
+    kv(126, 198, "강수", wx.main.length() ? wx.main.c_str() : "비/눈", RAIN);
+  } else {
+    snprintf(b, sizeof(b), "%d%%", (int)wx.popNow);
+    kv(126, 198, "강수", b, wx.popNow >= 30 ? RAIN : WHITE);
+  }
+
+  if (wx.pm10Grade > 0 || wx.pm25Grade > 0) {
+    drawAirRow(225, BG);
+  } else {
+    char hl[32];
+    snprintf(hl, sizeof(hl), "최고 %d°  최저 %d°", displayTemp(wx.tempMax), displayTemp(wx.tempMin));
+    text(hl, 120, 225, 2, MUTED, BG, MC_DATUM);
   }
 }
 
@@ -679,6 +810,8 @@ String fieldValue(const String& key, const struct tm& t) {
   if (key == "pm25") return (w && wx.pm25 >= 0) ? num(wx.pm25) : "--";
   if (key == "pm10txt") return airLabel(wx.pm10Grade);
   if (key == "pm25txt") return airLabel(wx.pm25Grade);
+  if (key == "run") return runLabel(wx.runGrade);
+  if (key == "runscore") return (w && wx.runScore >= 0) ? num(wx.runScore) : "--";
   if (key == "main") return wx.main;
   if (key == "city") return wx.cityName;
   if (key == "icon") return wx.icon;
@@ -730,18 +863,6 @@ uint32_t itemHash(JsonObjectConst it, const struct tm& t) {   // FNV-1a of its l
   return h;
 }
 
-void ring(int x, int y, int r, int w, int value, int max, uint16_t c, uint16_t track, uint16_t bg) {
-  int ir = std::max(0, r - w);
-  D().drawSmoothArc(x, y, r, ir, 0, 360, track, bg);
-  if (max <= 0 || value <= 0) return;
-  int deg = std::min(360, value * 360 / max);
-  // TFT_eSPI arcs start at 6 o'clock; progress starts at 12, so 180 + deg, split at 360.
-  if (deg >= 360) { D().drawSmoothArc(x, y, r, ir, 0, 360, c, bg); return; }
-  int end = 180 + deg;
-  if (end <= 360) D().drawSmoothArc(x, y, r, ir, 180, end, c, bg);
-  else { D().drawSmoothArc(x, y, r, ir, 180, 360, c, bg); D().drawSmoothArc(x, y, r, ir, 0, end - 360, c, bg); }
-}
-
 void drawItem(JsonObjectConst it, const struct tm& t, uint16_t faceBg) {
   const char* type = js(it, "type", "");
   int x = ji(it, "x", 0), y = ji(it, "y", 0);
@@ -787,8 +908,9 @@ void custom(const struct tm& t, bool force) {
     customVer = customFacesVersion();
     customDoc.clear();
     File f = LittleFS.open("/faces/" + customName + ".json", "r");
-    customLoaded = f && !deserializeJson(customDoc, f) && customDoc["items"].is<JsonArray>();
+    String body = f ? f.readString() : String();
     if (f) f.close();
+    customLoaded = body.length() && !deserializeJson(customDoc, body.c_str()) && customDoc["items"].is<JsonArray>();
     force = true;
   }
   if (!customLoaded) {
@@ -832,6 +954,7 @@ bool faceAvailable(int face) {
   switch (face) {
     case FACE_WEATHER:  return wx.valid;
     case FACE_FORECAST: return fc.valid;
+    case FACE_RUNNING:  return wx.valid;
     case FACE_PHOTO:    return photoCount() > 0;
     case FACE_CUSTOM:   return cfg.facesApi && customFaceExists(cfg.customFace);
     default:            return face >= 0 && face < FACE_COUNT;
@@ -854,6 +977,7 @@ void faceDraw(int face, const struct tm& t, bool timeValid) {
     case FACE_SIMPLE:   simple(t, force);   break;
     case FACE_FORECAST: forecast(t, force); break;
     case FACE_FLIP:     flip(t, force);     break;
+    case FACE_RUNNING:  running(t, force);  break;
     case FACE_CUSTOM:   custom(t, force);   break;
     default:            classic(t, force);  break;
   }

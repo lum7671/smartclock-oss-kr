@@ -15,6 +15,14 @@ class File {
   size_t read(uint8_t* buf, size_t n) { return f ? fread(buf, 1, n, f) : 0; }
   int read() { int c = f ? fgetc(f) : EOF; return c == EOF ? -1 : c; }   // ArduinoJson reader
   size_t readBytes(char* buf, size_t n) { return f ? fread(buf, 1, n, f) : 0; }
+  String readString() {
+    String out;
+    if (!f) return out;
+    char buf[256];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) for (size_t i = 0; i < n; ++i) out += buf[i];
+    return out;
+  }
   bool seek(long n, SeekMode m) { return f && fseek(f, n, m == SeekSet ? SEEK_SET : m == SeekCur ? SEEK_CUR : SEEK_END) == 0; }
   void close() { if (f) fclose(f); f = nullptr; }
 };

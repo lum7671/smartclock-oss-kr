@@ -12,6 +12,7 @@
 #include <DNSServer.h>
 #include <EEPROM.h>
 #include <LittleFS.h>
+#include <ArduinoJson.h>
 #include <TFT_eSPI.h>
 #include <Updater.h>
 #include <time.h>
@@ -26,7 +27,7 @@
 #include "kr_font.h"
 
 
-#define FW_VERSION "1.3.2-kr.4"   // see CHANGELOG.md
+#define FW_VERSION "1.3.2-kr.6"   // see CHANGELOG.md
 #include "build_info.h"   // FW_BUILD: commit, "+" if uncommitted changes, build time
 const char* firmwareVersion() { return FW_VERSION; }
 
@@ -39,6 +40,91 @@ TFT_eSPI& clockDisplay() {
 ESP8266WebServer server(80);
 DNSServer dns;
 Config cfg;
+
+bool Config::load() {
+  if (!LittleFS.exists("/config.json")) return false;
+  File f = LittleFS.open("/config.json", "r");
+  if (!f) return false;
+  String s = f.readString();
+  f.close();
+  JsonDocument doc;
+  if (deserializeJson(doc, s)) return false;
+  ssid        = doc["ssid"]        | ssid;
+  password    = doc["password"]    | password;
+  city        = doc["city"]        | city;
+  ntp         = doc["ntp"]         | ntp;
+  if (doc["lat5"].is<long>() && doc["lon5"].is<long>()) {   // 1e-5 degrees
+    lat = (doc["lat5"].as<long>()) / 1e5f;
+    lon = (doc["lon5"].as<long>()) / 1e5f;
+  }
+  geoName     = doc["geoname"]     | geoName;
+  geoFor      = doc["geofor"]      | geoFor;
+  dongCode    = doc["dongcode"]    | dongCode;
+  timezoneMin = doc["timezone"]    | timezoneMin;
+  tz          = doc["tz"]          | tz;
+  wxProvider  = doc["wxprovider"]  | wxProvider;
+  kmaKey      = doc["kmakey"]      | kmaKey;
+  celsius     = doc["celsius"]     | celsius;
+  hour12      = doc["hour12"]      | hour12;
+  mile        = doc["mile"]        | mile;
+  theme       = doc["theme"]       | theme;
+  themeInterval = doc["themeInterval"] | themeInterval;
+  faceMask    = doc["faces"]       | faceMask;
+  brightness  = doc["brightness"]  | brightness;
+  nightMode   = doc["nightmode"]   | nightMode;
+  nightAuto   = doc["nightauto"]   | nightAuto;
+  nightBrightness = doc["nightbrightness"] | nightBrightness;
+  startHour   = doc["starttime"]   | startHour;
+  stopHour    = doc["stoptime"]    | stopHour;
+  color1      = doc["color1"]      | color1;
+  color2      = doc["color2"]      | color2;
+  color3      = doc["color3"]      | color3;
+  photoInterval = doc["photointerval"] | photoInterval;
+  photoClock  = doc["photoclock"]  | photoClock;
+  photoOff    = doc["photooff"]    | photoOff;
+  customFace  = doc["customface"]  | customFace;
+  facesApi    = doc["facesapi"]    | facesApi;
+  haCompat    = doc["hacompat"]    | haCompat;
+  mqttOn      = doc["mqtt"]        | mqttOn;
+  mqttHost    = doc["mqtthost"]    | mqttHost;
+  mqttPort    = doc["mqttport"]    | mqttPort;
+  mqttUser    = doc["mqttuser"]    | mqttUser;
+  mqttPass    = doc["mqttpass"]    | mqttPass;
+  mqttBase    = doc["mqttbase"]    | mqttBase;
+  apiKey      = doc["apikey"]      | apiKey;
+  return true;
+}
+
+bool Config::save() {
+  JsonDocument doc;
+  doc["ssid"] = ssid;           doc["password"] = password;
+  doc["city"] = city;           doc["ntp"] = ntp;
+  doc["timezone"] = timezoneMin;
+  // Integers, not floats: saves pulling a float writer into the file path.
+  if (!isnan(lat) && !isnan(lon)) { doc["lat5"] = lroundf(lat * 1e5f); doc["lon5"] = lroundf(lon * 1e5f); }
+  doc["geoname"] = geoName; doc["geofor"] = geoFor;
+  doc["dongcode"] = dongCode;
+  doc["tz"] = tz;
+  doc["wxprovider"] = wxProvider; doc["kmakey"] = kmaKey;
+  doc["celsius"] = celsius;     doc["hour12"] = hour12;   doc["mile"] = mile;
+  doc["theme"] = theme;         doc["themeInterval"] = themeInterval;
+  doc["faces"] = faceMask;
+  doc["brightness"] = brightness;
+  doc["nightmode"] = nightMode; doc["nightauto"] = nightAuto; doc["nightbrightness"] = nightBrightness;
+  doc["starttime"] = startHour; doc["stoptime"] = stopHour;
+  doc["color1"] = color1;       doc["color2"] = color2;   doc["color3"] = color3;
+  doc["photointerval"] = photoInterval; doc["photoclock"] = photoClock; doc["photooff"] = photoOff; doc["customface"] = customFace;
+  doc["facesapi"] = facesApi;   doc["hacompat"] = haCompat; doc["mqtt"] = mqttOn;
+  doc["mqtthost"] = mqttHost;   doc["mqttport"] = mqttPort; doc["mqttuser"] = mqttUser;
+  doc["mqttpass"] = mqttPass;   doc["mqttbase"] = mqttBase; doc["apikey"] = apiKey;
+  File f = LittleFS.open("/config.json", "w");
+  if (!f) return false;
+  String out;
+  serializeJson(doc, out);
+  bool ok = f.print(out) == out.length();
+  f.close();
+  return ok;
+}
 
 // Optional build-time WiFi (secrets.ini via scripts/build_options.py). Used only when
 // nothing is saved, and in recovery, so the clock still reaches the LAN without storage.
@@ -941,6 +1027,11 @@ void handleStatus() {
     if (wx.tempDiff.length()) w["diff"] = wx.tempDiff;
     if (wx.pm10Grade > 0) { w["pm10"] = wx.pm10; w["pm10Grade"] = wx.pm10Grade; }
     if (wx.pm25Grade > 0) { w["pm25"] = wx.pm25; w["pm25Grade"] = wx.pm25Grade; }
+    w["pop"] = wx.popNow;
+    if (wx.runGrade >= 0) {
+      w["runScore"] = wx.runScore; w["runGrade"] = wx.runGrade;
+      w["runBestHour"] = wx.runBestHour; w["runBestScore"] = wx.runBestScore;
+    }
   }
   doc["forecastDays"] = fc.valid ? fc.count : 0;
   doc["photos"] = storageReady ? photoCount() : 0;

@@ -353,8 +353,61 @@ static bool resolveCity(int& nx, int& ny, String& dongCode) {
   return latLonToKmaGrid(cfg.lat, cfg.lon, nx, ny);
 }
 
+static int runTempPenalty(float t) {
+  if (t >= 10.0f && t <= 18.0f) return 0;
+  if (t >= 5.0f && t < 10.0f)   return (int)((10.0f - t) * 3.0f);
+  if (t > 18.0f && t <= 23.0f)  return (int)((t - 18.0f) * 3.0f);
+  if (t >= 0.0f && t < 5.0f)    return 15 + (int)((5.0f - t) * 4.0f);
+  if (t > 23.0f && t <= 28.0f)  return 15 + (int)((t - 23.0f) * 5.0f);
+  if (t >= -5.0f && t < 0.0f)   return 35 + (int)((0.0f - t) * 5.0f);
+  if (t > 28.0f && t <= 32.0f)  return 40 + (int)((t - 28.0f) * 6.0f);
+  return 75;
+}
+
+static int calcRunScore(float tempC, int hum, float windMs, int pty, int pop, int8_t pm10G, int8_t pm25G) {
+  int pen = runTempPenalty(tempC);
+  if (pty == 5) pen += 35;
+  else if (pty > 0) pen += 65;
+  else if (pop >= 70) pen += 50;
+  else if (pop >= 50) pen += 30;
+  else if (pop >= 30) pen += 12;
+
+  int8_t air = std::max(pm10G, pm25G);
+  if (air == 2) pen += 12;
+  else if (air == 3) pen += 65;
+  else if (air >= 4) pen += 85;
+
+  if (tempC >= 20.0f) {
+    if (hum >= 85) pen += 30;
+    else if (hum >= 75) pen += 20;
+    else if (hum >= 65) pen += 8;
+  } else {
+    if (hum >= 85) pen += 10;
+    else if (hum >= 75) pen += 5;
+    else if (hum < 25) pen += 5;
+  }
+
+  if (windMs >= 11.0f) pen += 55;
+  else if (windMs >= 8.0f) pen += 35;
+  else if (windMs >= 5.5f) pen += 20;
+  else if (windMs >= 3.0f) pen += 8;
+
+  int s = constrain(100 - pen, 0, 100);
+  if (air == 3 && s > 35) s = 35;
+  else if (air >= 4 && s > 15) s = 15;
+  return s;
+}
+
+static int8_t runScoreToGrade(int score) {
+  if (score >= 82) return 3;   // 최적
+  if (score >= 62) return 2;   // 좋음
+  if (score >= 40) return 1;   // 별로 안 좋음
+  return 0;                    // 안 좋음
+}
+
 // Parse real-time 10-min observation, yesterday diff, and KASI sunrise/sunset.
-static bool fetchKmaCurrent(const String& dongCode) {
+static bool fetchKmaCurrent(const String& dongCode, bool& rainNow) {
+  rainNow = false;
   if (dongCode.length() != 10) return false;
   String url = String(F("http://www.weather.go.kr/w/wnuri-fct2021/main/current-weather.do?code=")) +
                dongCode + F("&unit=m%2Fs");
@@ -363,13 +416,15 @@ static bool fetchKmaCurrent(const String& dongCode) {
   if (!http.begin(client, url) || http.GET() != 200) { http.end(); return false; }
 
   Stream& s = http.getStream();
-  char buf[320];
+  char buf[384];
   bool gotTemp = false, gotFeels = false;
   int airKind = 0;   // 1 = PM2.5, 2 = PM10
-  while (http.connected() || s.available()) {
+  uint32_t deadline = millis() + 8000;
+  while ((http.connected() || s.available()) && (int32_t)(millis() - deadline) < 0) {
+    if (!s.available()) { delay(1); continue; }
     size_t n = s.readBytesUntil('\n', buf, sizeof(buf) - 1);
-    if (!n && !s.available()) break;
     buf[n] = 0;
+    if (!n) continue;
 
     if (const char* p = strstr(buf, "class=\"tmp\">")) {
       p += 12;
@@ -406,6 +461,12 @@ static bool fetchKmaCurrent(const String& dongCode) {
         v += 12;
         while (*v && !isdigit((unsigned char)*v) && *v != '-') ++v;
         if (*v) wx.wind = parseDec(v);
+      }
+    } else if (const char* p = strstr(buf, "rn-hr1")) {
+      if (const char* v = strstr(p, "class=\"val\">")) {
+        v += 12;
+        while (*v == ' ') ++v;
+        if (isdigit((unsigned char)*v) && parseDec(v) > 0.0f) rainNow = true;
       }
     } else if (const char* p = strstr(buf, "sunrise")) {
       if (const char* sp = strstr(p, "<span>")) {
@@ -456,10 +517,10 @@ static bool xmlTag(const char* line, const char* tag, char* out, size_t n) {
   return true;
 }
 
-static void fetchKmaNcst(int nx, int ny) {
-  if (cfg.kmaKey.length() < 16) return;
+static int fetchKmaNcst(int nx, int ny) {
+  if (cfg.kmaKey.length() < 16) return -1;
   time_t now = time(nullptr);
-  if (now < 1600000000) return;
+  if (now < 1600000000) return -1;
   time_t obs = now - 45 * 60 + 9 * 3600;
   struct tm t; gmtime_r(&obs, &t);
   char bdate[16], btime[8];
@@ -476,12 +537,12 @@ static void fetchKmaNcst(int nx, int ny) {
   JsonDocument doc;
   WiFiClient client; HTTPClient http;
   http.useHTTP10(true); http.setTimeout(6000);
-  if (!http.begin(client, url) || http.GET() != 200) { http.end(); return; }
+  if (!http.begin(client, url) || http.GET() != 200) { http.end(); return -1; }
   DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
   http.end();
-  if (e) return;
+  if (e) return -1;
   JsonArray items = doc["response"]["body"]["items"]["item"];
-  if (items.isNull()) return;
+  if (items.isNull()) return -1;
   int pty = -1;
   for (JsonObject o : items) {
     const char* cat = o["category"] | "";
@@ -495,6 +556,7 @@ static void fetchKmaNcst(int nx, int ny) {
     bool isDay = wx.icon.endsWith("d");
     kmaSkyPty(4, pty, isDay, wx.icon, wx.main, wx.desc);
   }
+  return pty;
 }
 
 static bool fetchKma() {
@@ -515,18 +577,23 @@ static bool fetchKma() {
     bool hasRep = false;
   } days[3];
 
+  struct RunSlot { int8_t hour, pty, pop, reh; float temp, ws; } slots[8];
+  int slotCnt = 0;
+
   Stream& s = http.getStream();
   char buf[160], val[32];
   int baseWday = 0;
   bool inData = false, gotCur = false;
-  int curHour = 12, curSky = 1, curPty = 0;
+  int curHour = 12, curSky = 1, curPty = 0, curPop = 0;
   int sDay = 0, sHour = 0, sSky = 1, sPty = 0, sPop = 0, sReh = 0;
   float sTemp = 0, sTmx = -999, sTmn = -999, sWs = 0;
 
-  while (http.connected() || s.available()) {
+  uint32_t deadline = millis() + 10000;
+  while ((http.connected() || s.available()) && (int32_t)(millis() - deadline) < 0) {
+    if (!s.available()) { delay(1); continue; }
     size_t n = s.readBytesUntil('\n', buf, sizeof(buf) - 1);
-    if (!n && !s.available()) break;
     buf[n] = 0;
+    if (!n) continue;
     if (xmlTag(buf, "tm", val, sizeof(val)) && strlen(val) >= 8) {
       char ds[12];
       snprintf(ds, sizeof(ds), "%.4s-%.2s-%.2s", val, val + 4, val + 6);
@@ -549,8 +616,11 @@ static bool fetchKma() {
         inData = false;
         if (!gotCur) {
           wx.temp = sTemp; wx.humidity = sReh; wx.wind = sWs;
-          curHour = sHour; curSky = sSky; curPty = sPty;
+          curHour = sHour; curSky = sSky; curPty = sPty; curPop = sPop;
           gotCur = true;
+        }
+        if (sDay == 0 && slotCnt < 8) {
+          slots[slotCnt++] = {(int8_t)sHour, (int8_t)sPty, (int8_t)sPop, (int8_t)sReh, sTemp, sWs};
         }
         if (sDay >= 0 && sDay < 3) {
           DayAgg& d = days[sDay];
@@ -576,7 +646,8 @@ static bool fetchKma() {
   wx.sunset = -1;
   wx.pm10 = -1; wx.pm25 = -1;
   wx.pm10Grade = 0; wx.pm25Grade = 0;
-  bool gotLive = fetchKmaCurrent(dongCode);
+  bool rainNow = false;
+  bool gotLive = fetchKmaCurrent(dongCode, rainNow);
   if (!gotLive) wx.feels = wx.temp;
 
   time_t now = time(nullptr);
@@ -601,7 +672,26 @@ static bool fetchKma() {
     String dummyM, dummyD;
     kmaSkyPty(days[i].sky, days[i].pty, true, d.icon, dummyM, dummyD);
   }
-  fetchKmaNcst(nx, ny);
+  int ncstPty = fetchKmaNcst(nx, ny);
+  if (ncstPty > 0) curPty = ncstPty;
+  if (rainNow && curPty == 0) curPty = 1;
+  wx.popNow = (int8_t)constrain(curPop, 0, 100);
+  wx.runScore = (int8_t)calcRunScore(wx.feels, wx.humidity, wx.wind, curPty, curPop, wx.pm10Grade, wx.pm25Grade);
+  wx.runGrade = runScoreToGrade(wx.runScore);
+  int bestRank = -999;
+  wx.runBestHour = -1;
+  wx.runBestScore = wx.runScore;
+  for (int i = 0; i < slotCnt; ++i) {
+    if (slots[i].hour < 6 || slots[i].hour > 24) continue;
+    int sc = (i == 0) ? (int)wx.runScore
+                      : calcRunScore(slots[i].temp, slots[i].reh, slots[i].ws, slots[i].pty, slots[i].pop, wx.pm10Grade, wx.pm25Grade);
+    int rank = sc - ((slots[i].hour == 6 || slots[i].hour == 24) ? 4 : 0);
+    if (rank > bestRank) {
+      bestRank = rank;
+      wx.runBestHour = slots[i].hour;
+      wx.runBestScore = (int8_t)sc;
+    }
+  }
   if (next.count > 0) {
     wx.tempMax = std::max(next.days[0].hi, wx.temp);
     wx.tempMin = std::min(next.days[0].lo, wx.temp);
@@ -660,6 +750,13 @@ static bool fetchOpenMeteo() {
   wx.tempDiff = "";
   wx.pm10 = -1; wx.pm25 = -1;
   wx.pm10Grade = 0; wx.pm25Grade = 0;
+  int pty = code >= 61 ? 1 : (code >= 51 && code <= 57) ? 5 : 0;
+  int pop = pops[0] | 0;
+  wx.popNow = (int8_t)constrain(pop, 0, 100);
+  wx.runScore = (int8_t)calcRunScore(wx.feels, wx.humidity, wx.wind, pty, pop, 0, 0);
+  wx.runGrade = runScoreToGrade(wx.runScore);
+  wx.runBestHour = -1;
+  wx.runBestScore = wx.runScore;
   wmoText(code, wx.main, wx.desc);
   wx.icon = String(wmoIcon(code)) + (day ? "d" : "n");
   int comma = cfg.geoName.indexOf(',');

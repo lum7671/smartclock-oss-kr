@@ -10,6 +10,11 @@ struct Weather {
   int humidity = 0, pressure = 0, clouds = 0;
   int16_t pm10 = -1, pm25 = -1;       // ug/m3, -1 unknown
   int8_t  pm10Grade = 0, pm25Grade = 0;  // 0=unknown, 1=좋음, 2=보통, 3=나쁨, 4=매우나쁨
+  int8_t  runScore = -1;       // 0..100, -1 unknown
+  int8_t  runGrade = -1;       // 0=안 좋음, 1=별로 안 좋음, 2=좋음, 3=최적, -1=unknown
+  int8_t  runBestHour = -1;    // end hour of best 3h slot today (6..24), -1=none
+  int8_t  runBestScore = -1;   // 0..100 score of best slot today
+  int8_t  popNow = 0;          // current/nearest precipitation probability (%)
   String main, desc, icon, cityName, tempDiff;
   int16_t sunrise = -1, sunset = -1;   // today, minutes after local midnight; -1 unknown
   String error;                        // last failure, for the page and the faces

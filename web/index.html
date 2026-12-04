@@ -400,7 +400,8 @@ const THEMES=[[0,'클래식','<rect x="4" y="8" width="30" height="16" rx="3"/><
  [1,'날씨','<path d="M12 27a6 6 0 1 1 1.4-11.8A8 8 0 0 1 29 17a5 5 0 0 1-1 10z"/>'],
  [5,'일기예보','<rect x="5" y="9" width="28" height="20" rx="3"/><path d="M5 16h28M14 9v20M24 9v20"/>'],
  [6,'플립','<rect x="6" y="8" width="11" height="22" rx="2"/><rect x="21" y="8" width="11" height="22" rx="2"/><path d="M6 19h11M21 19h11"/>'],
- [4,'심플','<path d="M9 19h20"/>'],[2,'사진','<rect x="6" y="8" width="26" height="22" rx="3"/><circle cx="14" cy="16" r="3"/><path d="M6 27l8-7 6 5 4-3 8 6"/>']];
+ [4,'심플','<path d="M9 19h20"/>'],[2,'사진','<rect x="6" y="8" width="26" height="22" rx="3"/><circle cx="14" cy="16" r="3"/><path d="M6 27l8-7 6 5 4-3 8 6"/>'],
+ [7,'달리기','<circle cx="22" cy="9" r="3"/><path d="M11 19l5-4 4 2 4-4M17 17l-2 7-5 3M19 20l4 3 1 6"/>']];
 
 function toast(m,bad){const t=$('toast');t.textContent=m;t.className='show'+(bad?' bad':'');clearTimeout(toast.h);toast.h=setTimeout(()=>t.className='',2200)}
 async function req(path,opt){const r=await fetch(path,opt);const t=await r.text();if(r.status===401)showLogin();if(!r.ok)throw new Error(t||('HTTP '+r.status));return t}
@@ -475,9 +476,9 @@ function renderThemes(){
   $('themes').innerHTML=THEMES.map(([id,name,svg])=>
     `<button class="theme${cfg.theme==id?' on':''}" data-id="${id}"><svg viewBox="0 0 38 38" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>${name}</button>`).join('');
   all('.theme').forEach(b=>b.onclick=async()=>{if(await set('theme',b.dataset.id)){cfg.theme=+b.dataset.id;renderThemes()}});
-  const mask=cfg.faces===undefined?127:+cfg.faces;
+  const mask=cfg.faces===undefined?255:+cfg.faces;
   $('rotChips').innerHTML=THEMES.map(([id,name])=>`<button class="chip${mask>>id&1?' on':''}" data-id="${id}">${name}</button>`).join('');
-  all('#rotChips .chip').forEach(b=>b.onclick=async()=>{const m=(cfg.faces===undefined?127:+cfg.faces)^(1<<b.dataset.id);
+  all('#rotChips .chip').forEach(b=>b.onclick=async()=>{const m=(cfg.faces===undefined?255:+cfg.faces)^(1<<b.dataset.id);
     if(!m){toast('최소 1개 화면은 유지해야 합니다',1);return}if(await set('faces',m)){cfg.faces=m;renderThemes()}});
   $('rotBox').hidden=!(+cfg.themeInterval>0);
 }
@@ -521,10 +522,11 @@ function fillStatus(s){
   if(s.connected)$('tNetS').innerHTML=s.ip+' &nbsp;'+bars(s.rssi);else $('tNetS').textContent=why||(s.ssid?s.ssid+' 연결 시도 중':'아래 WiFi 설정에서 연결하세요');
   if(s.connected)$('wifiNow').innerHTML=`${s.ssid} · ${s.ip} · ${s.rssi} dBm`;else $('wifiNow').textContent=why||'연결되지 않음';
   const f=['false','0'].includes(String(cfg.celsius));
-  if(s.weather){const ag=['','좋음','보통','나쁨','매우나쁨'];
+  if(s.weather){const ag=['','좋음','보통','나쁨','매우나쁨'],rg=['안 좋음','별로 안 좋음','좋음','최적'];
     const air=[s.weather.pm10Grade?'미세 '+ag[s.weather.pm10Grade]:'',s.weather.pm25Grade?'초미세 '+ag[s.weather.pm25Grade]:''].filter(Boolean).join(' · ');
+    const run=s.weather.runGrade>=0?'달리기 '+rg[s.weather.runGrade]:'';
     $('tWx').textContent=Math.round(f?s.weather.temp*9/5+32:s.weather.temp)+'°'+(f?'F':'C')+' '+s.weather.main;
-    $('tWxS').textContent=[(s.weather.city||''),s.weather.desc,s.weather.diff,air,'습도 '+s.weather.humidity+'%'].filter(Boolean).join(' · ')}
+    $('tWxS').textContent=[(s.weather.city||''),s.weather.desc,s.weather.diff,run,air,'습도 '+s.weather.humidity+'%'].filter(Boolean).join(' · ')}
   else{$('tWx').textContent=s.weatherError?'오류':'대기 중…';
     $('tWxS').textContent=s.weatherError||'첫 날씨 업데이트 대기 중'}
   $('sunTimes').textContent=s.sunset?'일몰 '+s.sunset+' 어둡게, 일출 '+s.sunrise+' 밝게':'날씨 위치 설정이 필요합니다';
