@@ -29,7 +29,7 @@ String faceVar(const String& key) {
 }
 bool photoEnabled(const String&) { return true; }
 LittleFSClass LittleFS;
-static uint32_t fakeMillis = 0;
+static uint32_t fakeMillis = 200000;
 uint32_t millis() { return fakeMillis; }
 void delay(unsigned long ms) { fakeMillis += ms; }
 TFT_eSPI& clockDisplay() { static TFT_eSPI panel; return panel; }
@@ -52,9 +52,13 @@ static void tick(struct tm& t) {
   fakeMillis += 1000;
 }
 
-static void setWeather(const char* icon, const char* main, const char* desc, float temp) {
+static void setWeather(const char* icon, const char* main, const char* desc, float temp, const char* diff = "어제보다 1도 낮아요", int8_t pm10g = 2, int8_t pm25g = 2) {
   wx.valid = true; wx.temp = temp; wx.feels = temp - 1.6f; wx.tempMin = temp - 6; wx.tempMax = temp + 3;
   wx.humidity = 64; wx.wind = 4.2f; wx.main = main; wx.desc = desc; wx.icon = icon; wx.cityName = "서울";
+  wx.tempDiff = diff;
+  wx.pm10 = pm10g == 4 ? 160 : 41; wx.pm25 = pm25g == 4 ? 85 : 33;
+  wx.pm10Grade = pm10g; wx.pm25Grade = pm25g;
+  wx.lastSuccess = (wx.version == 0 && fakeMillis >= 180000) ? fakeMillis - 180000 : fakeMillis;
   wx.version++;
 }
 static void setForecast(std::vector<const char*> icons) {
@@ -109,7 +113,7 @@ int main(int argc, char** argv) {
   // 3. Variants: other icons, units and formats.
   setWeather("01n", "맑음", "맑음", 14.0f);
   fresh(FACE_WEATHER, at(21, 54, 26), "variant_weather_clear_night");
-  setWeather("11d", "뇌우", "천둥번개", -3.0f);
+  setWeather("11d", "뇌우", "천둥번개", -3.0f, "어제보다 4도 낮아요", 3, 4);
   fresh(FACE_WEATHER, at(21, 54, 26), "variant_weather_storm_negative");
   setForecast({"02d", "09d", "13d"});
   fresh(FACE_FORECAST, at(21, 54, 26), "variant_forecast_kma_3day");

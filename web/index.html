@@ -243,8 +243,10 @@ a{color:var(--accent)}
         <option value="여수">여수</option><option value="포항">포항</option><option value="창원">창원</option>
         <option value="제주">제주</option><option value="서귀포">서귀포</option>
       </select></div>
-    <div class="field"><label for="city">도시 또는 위도,경도</label><input type="text" id="city" data-key="city" placeholder="서울">
-      <span class="hint" id="wxLoc" style="font-size:12.5px;color:var(--muted)">도시명(예: 서울, 부산, 제주) 또는 위도,경도(예: 37.5665,126.9780)</span></div>
+    <div class="field"><label for="city">도시 또는 위도,경도</label>
+      <div class="grid2"><input type="text" id="city" data-key="city" placeholder="서울 또는 37.4112, 127.1288">
+        <button class="btn" type="button" id="locBtn" onclick="locateMe()">현재 위치</button></div>
+      <span class="hint" id="wxLoc" style="font-size:12.5px;color:var(--muted)">도시명 또는 위도,경도 입력 시 기상청 읍·면·동(예: 야탑1동)을 자동 매칭합니다</span></div>
     <div id="kmaKeyBox" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
       <div class="field" style="margin-top:0"><label for="kmakey">공공데이터포털 API 키 (선택 · 초단기실황 보강)</label>
         <div class="grid2"><input type="password" id="kmakey" placeholder="미입력 시 동네예보 RSS 자동 사용" autocomplete="off" spellcheck="false">
@@ -255,7 +257,7 @@ a{color:var(--accent)}
     <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
       <span class="lbl">마지막 갱신<span class="hint" id="wxAge">—</span></span>
       <button class="btn" id="wxSyncBtn" onclick="syncWeather()">지금 동기화</button></div>
-    <p class="note" id="wxProviderNote">기상청 동네예보 RSS를 통해 15분마다 현재 날씨와 3일 예보를 자동 갱신합니다.</p>
+    <p class="note" id="wxProviderNote">기상청 10분 실황과 3일 예보를 10분마다 자동 갱신합니다. 위도,경도 입력 시 정확한 읍·면·동 단위로 조회됩니다.</p>
   </section>
 
   <section class="card settings">
@@ -436,7 +438,7 @@ function wxUi(prov){
   const kma=prov!=='openmeteo';
   $('kmaKeyBox').hidden=!kma;
   $('wxProviderNote').textContent=kma
-    ?'기상청 동네예보 RSS를 통해 15분마다 현재 날씨와 3일 예보를 자동 갱신합니다.'
+    ?'기상청 10분 실황과 3일 예보를 10분마다 자동 갱신합니다. 위도,경도 입력 시 정확한 읍·면·동 단위로 조회됩니다.'
     :'Open-Meteo를 통해 15분마다 현재 날씨와 4일 예보를 자동 갱신합니다.';
 }
 
@@ -519,8 +521,10 @@ function fillStatus(s){
   if(s.connected)$('tNetS').innerHTML=s.ip+' &nbsp;'+bars(s.rssi);else $('tNetS').textContent=why||(s.ssid?s.ssid+' 연결 시도 중':'아래 WiFi 설정에서 연결하세요');
   if(s.connected)$('wifiNow').innerHTML=`${s.ssid} · ${s.ip} · ${s.rssi} dBm`;else $('wifiNow').textContent=why||'연결되지 않음';
   const f=['false','0'].includes(String(cfg.celsius));
-  if(s.weather){$('tWx').textContent=Math.round(f?s.weather.temp*9/5+32:s.weather.temp)+'°'+(f?'F':'C')+' '+s.weather.main;
-    $('tWxS').textContent=(s.weather.city||'')+' · '+s.weather.desc+' · 습도 '+s.weather.humidity+'%'}
+  if(s.weather){const ag=['','좋음','보통','나쁨','매우나쁨'];
+    const air=[s.weather.pm10Grade?'미세 '+ag[s.weather.pm10Grade]:'',s.weather.pm25Grade?'초미세 '+ag[s.weather.pm25Grade]:''].filter(Boolean).join(' · ');
+    $('tWx').textContent=Math.round(f?s.weather.temp*9/5+32:s.weather.temp)+'°'+(f?'F':'C')+' '+s.weather.main;
+    $('tWxS').textContent=[(s.weather.city||''),s.weather.desc,s.weather.diff,air,'습도 '+s.weather.humidity+'%'].filter(Boolean).join(' · ')}
   else{$('tWx').textContent=s.weatherError?'오류':'대기 중…';
     $('tWxS').textContent=s.weatherError||'첫 날씨 업데이트 대기 중'}
   $('sunTimes').textContent=s.sunset?'일몰 '+s.sunset+' 어둡게, 일출 '+s.sunrise+' 밝게':'날씨 위치 설정이 필요합니다';
@@ -552,6 +556,31 @@ async function syncWeather(){
   const b=$('wxSyncBtn');b.disabled=true;b.textContent='동기화 중…';
   try{await req('/api/weather/sync',{method:'POST'});toast('날씨가 업데이트되었습니다')}catch(e){toast(e.message||'동기화 실패',1)}
   await poll();b.disabled=false;b.textContent='지금 동기화'}
+
+async function locateMe(){
+  const b=$('locBtn');b.disabled=true;b.textContent='찾는 중…';
+  const done=()=>{b.disabled=false;b.textContent='현재 위치'};
+  const apply=async(lat,lon,msg,hint)=>{
+    const v=lat.toFixed(4)+', '+lon.toFixed(4);
+    $('city').value=v;$('krCityPick').value='';
+    if(await set('city',v)){await syncWeather();toast(msg)}
+    if(hint)$('wxLoc').textContent=hint;
+    done();
+  };
+  const fallback=async(note)=>{
+    try{const d=JSON.parse(await req('/api/weather/locate',{method:'POST'}));
+      await apply(d.lat,d.lon,'IP 기반 대략 위치로 설정되었습니다',note);
+    }catch(e){toast(e.message||'위치를 찾을 수 없습니다',1);done()}
+  };
+  if(navigator.geolocation&&window.isSecureContext){
+    navigator.geolocation.getCurrentPosition(
+      pos=>apply(pos.coords.latitude,pos.coords.longitude,'현재 위치(GPS)로 설정되었습니다'),
+      ()=>fallback('브라우저 위치 권한이 거부되어 IP 대략 위치로 설정했습니다 (정확한 동은 위도,경도 직접 입력)'),
+      {enableHighAccuracy:true,timeout:10000});
+  }else{
+    await fallback('HTTP 접속은 브라우저 GPS가 제한되어 IP 대략 위치로 설정했습니다 (정확한 동은 위도,경도 직접 입력)');
+  }
+}
 
 function reveal(id,b){const i=$(id),h=i.type==='password';i.type=h?'text':'password';b.textContent=h?'숨기기':'보기'}
 

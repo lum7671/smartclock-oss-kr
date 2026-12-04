@@ -7,7 +7,7 @@
 
 namespace {
 
-// 8x4x4 composition rules matching iolo/8x4x4-fonts generate_hangul_syllables.py.
+// 8x4x4 composition rules for 16x16 font.
 constexpr uint8_t CHO_NO_JONG[21] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 3, 1, 2, 4, 4, 4, 2, 1, 3, 0};
 constexpr uint8_t CHO_WITH_JONG[21] = {5, 5, 5, 5, 5, 5, 5, 5, 6, 7, 7, 7, 6, 6, 7, 7, 7, 6, 6, 7, 5};
 constexpr uint8_t JONG_BY_JUNG[21] = {0, 2, 0, 2, 1, 2, 1, 2, 3, 0, 2, 1, 3, 3, 1, 2, 1, 3, 3, 1, 1};
@@ -28,7 +28,11 @@ bool isHangul(uint32_t cp) {
 }
 
 int hangulAdvance(uint8_t font) {
-  return font >= 4 ? 17 : 16;
+  return font >= 4 ? 24 : 16;
+}
+
+int degreeWidth(uint8_t font) {
+  return font >= 4 ? 9 : 6;
 }
 
 void orGlyph(uint16_t index, uint16_t rows[16]) {
@@ -52,12 +56,45 @@ void orGlyph(uint16_t index, uint16_t rows[16]) {
   }
 }
 
+void orGlyph24(uint16_t index, uint32_t rows[24]) {
+  if (index >= 191) return;
+  uint16_t off = pgm_read_word(&KR24_GLYPH_OFF[index]);
+  uint8_t b0 = pgm_read_byte(&KR24_GLYPH_DATA[off]);
+  uint8_t b1 = pgm_read_byte(&KR24_GLYPH_DATA[off + 1]);
+  uint8_t b2 = pgm_read_byte(&KR24_GLYPH_DATA[off + 2]);
+  if (b0 == 0xFF && b1 == 0xFF && b2 == 0xFF) return;
+  uint32_t hdr = (uint32_t)b0 | ((uint32_t)b1 << 8) | ((uint32_t)b2 << 16);
+  int x0 = hdr & 0x1F, y0 = (hdr >> 5) & 0x1F;
+  int w = ((hdr >> 10) & 0x1F) + 1, h = ((hdr >> 15) & 0x1F) + 1;
+  const uint8_t* bits = &KR24_GLYPH_DATA[off + 3];
+  int idx = 0;
+  for (int py = 0; py < h; ++py) {
+    uint32_t row = 0;
+    for (int px = 0; px < w; ++px, ++idx) {
+      if (pgm_read_byte(&bits[idx >> 3]) & (0x80 >> (idx & 7))) {
+        row |= (1u << (23 - (x0 + px)));
+      }
+    }
+    if (y0 + py < 24) rows[y0 + py] |= row;
+  }
+}
+
 void drawHangul16(TFT_eSPI& d, int32_t x, int32_t y, const uint16_t rows[16], uint16_t fg) {
   for (int r = 0; r < 16; ++r) {
     uint16_t bits = rows[r];
     if (!bits) continue;
     for (int c = 0; c < 16; ++c) {
       if (bits & (0x8000 >> c)) d.drawPixel(x + c, y + r, fg);
+    }
+  }
+}
+
+void drawHangul24(TFT_eSPI& d, int32_t x, int32_t y, const uint32_t rows[24], uint16_t fg) {
+  for (int r = 0; r < 24; ++r) {
+    uint32_t bits = rows[r];
+    if (!bits) continue;
+    for (int c = 0; c < 24; ++c) {
+      if (bits & (1u << (23 - c))) d.drawPixel(x + c, y + r, fg);
     }
   }
 }
@@ -119,6 +156,34 @@ bool krCompose(uint32_t cp, uint16_t rows[16]) {
   return false;
 }
 
+bool krCompose24(uint32_t cp, uint32_t rows[24]) {
+  memset(rows, 0, sizeof(uint32_t) * 24);
+  if (cp >= 0xAC00 && cp <= 0xD7A3) {
+    uint32_t idx = cp - 0xAC00;
+    uint8_t cho = idx / 588;
+    uint8_t jung = (idx % 588) / 28;
+    uint8_t jong = idx % 28;
+    uint8_t jg = pgm_read_byte(&KR24_JUNG_GROUP[jung]);
+    uint8_t ti = jg * 2 + (jong > 0 ? 1 : 0);
+    uint8_t cb = pgm_read_byte(&KR24_TRIPLES[ti][0]);
+    uint8_t jb = pgm_read_byte(&KR24_TRIPLES[ti][1]);
+    uint8_t kb = pgm_read_byte(&KR24_TRIPLES[ti][2]);
+    orGlyph24((uint16_t)cb * 19 + cho, rows);
+    orGlyph24((uint16_t)95 + jb * 21 + jung, rows);
+    if (jong > 0) orGlyph24((uint16_t)137 + kb * 27 + (jong - 1), rows);
+    return true;
+  }
+  if (cp >= 0x3131 && cp <= 0x314E) {
+    uint8_t cho = COMPAT_CHO[cp - 0x3131];
+    if (cho != 0xFF) { orGlyph24(cho, rows); return true; }
+  }
+  if (cp >= 0x314F && cp <= 0x3163) {
+    orGlyph24((uint16_t)95 + (cp - 0x314F), rows);
+    return true;
+  }
+  return false;
+}
+
 int16_t uiTextWidth(TFT_eSPI& d, const char* s, uint8_t font) {
   if (!s || !*s) return 0;
   if (!hasNonAscii(s)) return d.textWidth(s, font);
@@ -143,7 +208,7 @@ int16_t uiTextWidth(TFT_eSPI& d, const char* s, uint8_t font) {
       total += hangulAdvance(font);
     } else {
       flushAscii();
-      if (cp == 0x00B0) total += 6;   // degree sign fallback width
+      if (cp == 0x00B0) total += degreeWidth(font);
     }
   }
   flushAscii();
@@ -188,7 +253,8 @@ int16_t uiDrawText(TFT_eSPI& d, const char* s, int32_t x, int32_t y, uint8_t fon
   }
 
   int32_t cx = ox;
-  int32_t ky = oy + std::max(0, (ch - 16) / 2);
+  int32_t ky16 = oy + std::max(0, (ch - 16) / 2);
+  int32_t ky24 = oy + std::max(0, (ch - 24) / 2);
   char ascii[64];
   int ai = 0;
   auto flushAscii = [&]() {
@@ -203,21 +269,36 @@ int16_t uiDrawText(TFT_eSPI& d, const char* s, int32_t x, int32_t y, uint8_t fon
     }
   };
 
-  uint16_t rows[16];
+  uint16_t rows16[16];
+  uint32_t rows24[24];
   const char* p = s;
   while (*p) {
     uint32_t cp = utf8Next(p);
     if (cp >= 32 && cp <= 127) {
       ascii[ai++] = (char)cp;
       if (ai == (int)sizeof(ascii) - 1) flushAscii();
-    } else if (krCompose(cp, rows)) {
+    } else if (isHangul(cp)) {
       flushAscii();
-      drawHangul16(d, cx, ky, rows, fg);
-      cx += hangulAdvance(font);
+      if (font >= 4) {
+        if (krCompose24(cp, rows24)) {
+          drawHangul24(d, cx, ky24, rows24, fg);
+          cx += 24;
+        }
+      } else {
+        if (krCompose(cp, rows16)) {
+          drawHangul16(d, cx, ky16, rows16, fg);
+          cx += 16;
+        }
+      }
     } else if (cp == 0x00B0) {
       flushAscii();
-      d.drawSmoothCircle(cx + 2, oy + 3, 2, fg, transparent ? fg : bg);
-      cx += 6;
+      if (font >= 4) {
+        d.drawSmoothCircle(cx + 3, oy + 5, 3, fg, transparent ? fg : bg);
+        cx += 9;
+      } else {
+        d.drawSmoothCircle(cx + 2, oy + 3, 2, fg, transparent ? fg : bg);
+        cx += 6;
+      }
     } else {
       flushAscii();
     }

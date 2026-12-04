@@ -52,3 +52,72 @@
 - [ ] 24×24 이상 대형 한글 폰트(날씨/클래식 화면 제목용) 플래시 여유 확보 시(예: mDNS 선택 비활성화 빌드 옵션) 검토
 - [ ] 실제 ESP8266(SD Pro) 기기 플래싱 후 기상청 HTTP 응답 속도·메모리(heap) 실측 검증
 - [ ] `calcSunTimes()`가 `cfg.timezoneMin` 대신 `localtime_r`/`gmtime_r` 기반 실제 로컬 UTC 오프셋을 사용하도록 개선 (`nightAuto` 일몰/일출 정확도 확보)
+
+---
+
+## v1.3.2-kr.2 개선 작업 (2026-12-04)
+
+### 1. 기상청 실시간 관측 + 어제 대비 기온 비교 + 공식 일출/일몰
+- [x] 원인 규명: 기존 `queryDFS.jsp`는 3시간 단기예보 슬롯(`seq=0`, 예: 11~12시대 조회 시 `15시` 최고기온 `12℃`)을 반환하므로 현재 실황과 차이 발생
+- [x] 기상청 `current-weather.do?code=<10자리 행정동코드>&unit=m%2Fs` (API 키 불필요, 평문 HTTP ~5.3KB) 연동
+  - 10분 단위 실황 기온(`tmp`), 기상청 공식 체감온도(`chill`), 어제 대비 문구(`w-txt`, 예: `어제보다 1도 낮아요` / `어제와 기온이 같아요`), 실황 습도(`ic-hm`), 실황 풍속(`ic-wind`), 한국천문연구원 공식 일출/일몰(`sunrise`/`sunset`) 스트리밍 파싱
+  - 40개 주요 도시 행정동코드 `KR_CITIES` PROGMEM 테이블 추가 및 전 도시 실시간 검증 완료
+  - 기존 삼각함수 일출몰/체감온도 근사 함수(`calcSunTimes`, `calcFeelsLike`, `acosf`, `expf`) 제거로 플래시 ~2KB 회수
+  - `Weather::tempDiff` 필드 추가, `/status` JSON `weather.diff` 노출, 커스텀 페이스 `{diff}` 플레이스홀더 지원
+- [x] 실기기(`http://172.30.1.82/`) 검증: `성남` 기준 실황 `9.4°C`, 체감 `9.1°C`, `어제보다 1도 낮아요`, 일출 `07:30` / 일몰 `17:13`, free heap `26,016 B` 확인
+
+### 2. 이중 한글 비트맵 폰트 업그레이드 (`샘물고딕` 16×16 + `샘물` 24×24)
+- [x] `fonts/Font/샘물고딕.fnt` (16×16, Font 2 슬롯): 기존 `han_sans.fnt`(4,342 B)보다 선명한 2px 고딕 스트로크이면서도 bbox 패킹 시 `3,656 B`로 오히려 686 B 절감
+- [x] `fonts/Font24/샘물.hfn` (24×24, Font 4 슬롯): HFN 헤더·벌조합 테이블(`KR24_JUNG_GROUP`, `KR24_TRIPLES`) 파싱 및 현대 한글 19/21/27 자모(`191`개 글리프) 추출, 3바이트 bbox 패킹으로 `3,864 B` (총 한글 폰트 데이터 `7,520 B`)
+- [x] `src/kr_font.cpp`: `krCompose24()` 및 `drawHangul24()` 구현, Font 4(26px 영문/숫자)와 높이·비율이 일치하는 24×24 한글 렌더링 적용
+
+### 3. 시계 페이스 레이아웃 개선 & 웹 UI 반영
+- [x] `classic`: 24×24 날짜(`10월 5일`) 적용 및 하단 어제 대비 기온 문구 표시
+- [x] `weather`: 24×24 날씨 설명(`구름 많음` 등) + 바로 아래 `어제보다 1도 낮아요` 표시, 겹침 없이 `체감 / 습도 / 풍속` 배치
+- [x] `forecast`, `flip`, `syncScreen`, 플레이스홀더 제목에 24×24 한글 적용
+- [x] `web/index.html`: 개요 날씨 타일 부제목에 `s.weather.diff` 추가
+
+### 4. 빌드·테스트·실기기 배포
+- [x] `uvx --from platformio pio run`: `firmware.bin` = `508,976 B` (한도 `516,096 B`, 여유 `7,120 B`), RAM `43,396 B` (53.0%)
+- [x] `python3 tests/run_safety_tests.py`: PASS
+- [x] `uv run --with pillow python3 tests/face_preview/run_face_preview.py`: PASS (8개 증분 리드로우 모두 0픽셀 차이)
+- [x] `http://172.30.1.82/` OTA 업데이트 (`V1.3.2-kr.2`) 및 스크린샷([kr_faces.png](images/kr_faces.png), [kr_settings-overview.png](images/kr_settings-overview.png)) 갱신 완료
+
+---
+
+## v1.3.2-kr.3 개선 작업 (2026-12-04)
+
+### 1. 위경도 기반 기상청 읍·면·동 정밀 매칭 + 브라우저 "현재 위치" 버튼
+- [x] `src/weather.cpp`: `lookupKmaDongByCoord()` 구현 — 위도/경도 입력 시 `http://www.weather.go.kr/w/rest/zone/find/dong.do`로 정확한 10자리 행정동코드·격자·동 이름(예: `37.4112, 127.1288` → `야탑1동`, `4113562000`, `nx=63, ny=123`)을 조회하고 `cfg.dongCode`에 캐시 (`src/config.h` `/config.json` 저장)
+- [x] `src/main.cpp`: 인증된 `POST /api/weather/locate` 추가 (`ip-api.com` 평문 HTTP 기반 대략 위치 반환)
+- [x] `web/index.html`: 도시/위경도 입력란 옆 `현재 위치` 버튼 추가 — HTTPS/localhost 보안 컨텍스트에서는 브라우저 GPS(`navigator.geolocation`)를 사용하고, 평문 HTTP LAN 접속 시 자동으로 `/api/weather/locate` IP 대략 위치로 폴백 + 안내 문구 표시
+
+### 2. 기상청 10분 갱신 주기 + 시계 화면 `N분전 갱신됨` 표시
+- [x] `src/main.cpp`: 기상청(`kma`) 자동 갱신 주기를 15분 → **10분**(실황 갱신 주기에 맞춤)으로 단축 (`openmeteo`는 15분 유지, 실패 시 1분 후 재시도)
+- [x] `src/faces.cpp`: 날씨 페이스(`face_1_weather`) 우측 상단 날짜(`10/5(월)`) 아래(`y=33`)에 `방금 갱신됨` / `N분전 갱신됨` / `N시간전 갱신` 표시 추가 및 커스텀 페이스 `{wxage}` 지원
+
+### 3. 빌드·테스트·실기기 검증
+- [x] `uvx --from platformio pio run`: `firmware.bin` = `512,576 B` (한도 `516,096 B`, 여유 `3,520 B`), RAM `43,572 B` (53.2%)
+- [x] `python3 tests/run_safety_tests.py`: PASS
+- [x] `uv run --with pillow python3 tests/face_preview/run_face_preview.py`: PASS (8개 증분 리드로우 0픽셀 차이)
+- [x] 실기기(`http://172.30.1.82/`) `V1.3.2-kr.3` OTA 배포 및 `37.4112, 127.1288` → `야탑1동` 실시간 관측(`6.2°C`, 체감 `5.2°C`, `어제보다 4도 낮아요`) 확인
+- [x] 스크린샷([kr_faces.png](images/kr_faces.png), [kr_settings-overview.png](images/kr_settings-overview.png), [kr_settings-weather.png](images/kr_settings-weather.png)) 갱신 완료
+
+---
+
+## v1.3.2-kr.4 개선 작업 (2026-12-04)
+
+### 1. 미세먼지(PM10) / 초미세먼지(PM2.5) 파싱 및 표시
+- [x] `src/weather.cpp`: 기존 기상청 `current-weather.do` 스트리밍 파서에서 `air-lvv-wrap air-lvv-<0..4>` 등급과 농도를 추가 HTTP 요청·API 키 없이 함께 파싱 (`pm10`, `pm10Grade`, `pm25`, `pm25Grade`)
+- [x] `src/faces.cpp`: 등급별 색상(좋음 파랑 · 보통 초록 · 나쁨 주황 · 매우나쁨 빨강)으로
+  - **날씨 페이스**: `어제보다 N도 낮아요` 아래에 `●미세 보통 ●초미세 보통` 한 줄 요약 표시
+  - **클래식 페이스**: 날씨 설명 오른쪽에 PM10/PM2.5 색상 점 2개 표시
+  - 커스텀 페이스 `{pm10}`, `{pm25}`, `{pm10txt}`, `{pm25txt}` 지원
+- [x] `web/index.html`: 상태 개요 날씨 타일에 `미세 <등급> · 초미세 <등급>` 표시
+
+### 2. 빌드·테스트·실기기 검증
+- [x] `uvx --from platformio pio run`: `firmware.bin` = `514,320 B` (한도 `516,096 B`, 여유 `1,776 B`), RAM `43,740 B` (53.4%)
+- [x] `python3 tests/run_safety_tests.py`: PASS
+- [x] `uv run --with pillow python3 tests/face_preview/run_face_preview.py`: PASS (`0`픽셀 차이, `매우나쁨` 최장 문자열 겹침 없음 확인)
+- [x] 실기기(`http://172.30.1.82/`) `V1.3.2-kr.4` OTA 배포 및 `야탑1동` `pm10: 41 (보통)`, `pm25: 33 (보통)` 수신 확인
+- [x] 스크린샷([kr_faces.png](images/kr_faces.png), [kr_settings-overview.png](images/kr_settings-overview.png)) 갱신 완료

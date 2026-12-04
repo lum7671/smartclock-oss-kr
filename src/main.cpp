@@ -26,7 +26,7 @@
 #include "kr_font.h"
 
 
-#define FW_VERSION "1.3.2-kr.1"   // see CHANGELOG.md
+#define FW_VERSION "1.3.2-kr.4"   // see CHANGELOG.md
 #include "build_info.h"   // FW_BUILD: commit, "+" if uncommitted changes, build time
 const char* firmwareVersion() { return FW_VERSION; }
 
@@ -232,7 +232,8 @@ uint32_t linkUpAt = 0;   // when the station link last came up
 // Fetches now and reschedules the next fetch from its result.
 bool syncWeather() {
   bool ok = fetchWeather();
-  wxNext = millis() + (ok ? 15UL : 1UL) * 60 * 1000;
+  uint32_t mins = ok ? (cfg.wxProvider == "openmeteo" ? 15UL : 10UL) : 1UL;
+  wxNext = millis() + mins * 60 * 1000;
   return ok;
 }
 
@@ -257,6 +258,17 @@ void handleWeatherSync() {
   if (ESP.getFreeHeap() < WEATHER_MIN_HEAP) { server.send(503, "text/plain", "Low on memory; try again shortly"); return; }
   bool ok = syncWeather();
   server.send(ok ? 200 : 502, "text/plain", ok ? String("OK") : (wx.error.length() ? wx.error : String("Weather update failed")));
+}
+
+void handleWeatherLocate() {
+  if (!requireAuth()) return;
+  if (WiFi.status() != WL_CONNECTED) { server.send(503, "text/plain", "Not connected to WiFi"); return; }
+  float lat = NAN, lon = NAN;
+  if (!locateByIp(lat, lon)) { server.send(502, "text/plain", "위치를 찾을 수 없습니다"); return; }
+  JsonDocument doc;
+  doc["lat"] = lat; doc["lon"] = lon;
+  String out; serializeJson(doc, out);
+  server.send(200, "application/json", out);
 }
 
 // ---------------------------- Time ------------------------------------------
@@ -750,6 +762,7 @@ void setupRoutes() {
   server.on("/format_storage", HTTP_POST, handleFormatStorage);
   server.on("/api/photos", handlePhotoList);
   server.on("/api/weather/sync", HTTP_POST, handleWeatherSync);
+  server.on("/api/weather/locate", HTTP_POST, handleWeatherLocate);
   server.on("/api/photos/upload", HTTP_POST, finishPhotoUpload, handlePhotoUpload);
   server.on("/api/photos/delete", HTTP_POST, handlePhotoDelete);
   server.on("/status",   handleStatus);
@@ -925,6 +938,9 @@ void handleStatus() {
     JsonObject w = doc["weather"].to<JsonObject>();
     w["temp"] = wx.temp; w["feels"] = wx.feels; w["humidity"] = wx.humidity; w["wind"] = wx.wind;
     w["main"] = wx.main; w["desc"] = wx.desc; w["icon"] = wx.icon; w["city"] = wx.cityName;
+    if (wx.tempDiff.length()) w["diff"] = wx.tempDiff;
+    if (wx.pm10Grade > 0) { w["pm10"] = wx.pm10; w["pm10Grade"] = wx.pm10Grade; }
+    if (wx.pm25Grade > 0) { w["pm25"] = wx.pm25; w["pm25Grade"] = wx.pm25Grade; }
   }
   doc["forecastDays"] = fc.valid ? fc.count : 0;
   doc["photos"] = storageReady ? photoCount() : 0;

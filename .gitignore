@@ -23,3 +23,6 @@ secrets.ini
 
 # Release images (scripts/make_release.py)
 release/
+
+# Local source font binaries
+fonts/

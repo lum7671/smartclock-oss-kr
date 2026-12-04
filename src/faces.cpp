@@ -48,6 +48,30 @@ void textClear(const char* s, int x, int y, uint8_t font, uint16_t fg, uint8_t d
 
 int displayTemp(float c) { return lroundf(cfg.celsius ? c : c * 9 / 5 + 32); }
 
+bool formatWxAge(char* out, size_t n) {
+  if (!wx.valid || !wx.lastSuccess) { out[0] = 0; return false; }
+  uint32_t mins = (millis() - wx.lastSuccess) / 60000UL;
+  if (mins == 0) snprintf(out, n, "방금 갱신됨");
+  else if (mins < 60) snprintf(out, n, "%lu분전 갱신됨", (unsigned long)mins);
+  else snprintf(out, n, "%lu시간전 갱신", (unsigned long)(mins / 60));
+  return true;
+}
+
+uint16_t airColor(int8_t g) {
+  switch (g) {
+    case 1: return 0x3C9F;   // 좋음 (파랑)
+    case 2: return 0x3EC9;   // 보통 (초록)
+    case 3: return 0xFC80;   // 나쁨 (주황)
+    case 4: return 0xF9A6;   // 매우나쁨 (빨강)
+    default: return MUTED;
+  }
+}
+
+const char* airLabel(int8_t g) {
+  static const char* const L[] = {"--", "좋음", "보통", "나쁨", "매우나쁨"};
+  return (g >= 1 && g <= 4) ? L[g] : L[0];
+}
+
 int clockHour(const struct tm& t) {
   int h = t.tm_hour;
   if (cfg.hour12) { h %= 12; if (!h) h = 12; }
@@ -226,14 +250,29 @@ void classic(const struct tm& t, bool force) {
     sec = t.tm_sec;
   }
   if (wx.version != wxv) {
-    D().fillRect(0, 184, 240, 56, BG);
+    D().fillRect(0, 180, 240, 60, BG);
     if (wx.valid) {
       char tb[8]; snprintf(tb, sizeof(tb), "%d", displayTemp(wx.temp));
       int tw = D().textWidth(tb, 4) + 12, mw = uiTextWidth(D(), wx.main.c_str(), 2);
-      int x = 120 - (36 + 8 + tw + 8 + mw) / 2;
-      weatherIcon(x + 18, 206, 36, wx.icon, BG);
-      temp(x + 44 + tw / 2, 207, displayTemp(wx.temp), 4, cfg.color3, BG);
-      text(wx.main.c_str(), x + 44 + tw + 8, 208, 2, MUTED, BG, ML_DATUM);
+      int airW = (wx.pm10Grade > 0 ? 12 : 0) + (wx.pm25Grade > 0 ? 12 : 0);
+      if (wx.tempDiff.length()) {
+        int x = 120 - (32 + 8 + tw + 8 + mw + airW) / 2;
+        weatherIcon(x + 16, 197, 32, wx.icon, BG);
+        temp(x + 40 + tw / 2, 198, displayTemp(wx.temp), 4, cfg.color3, BG);
+        text(wx.main.c_str(), x + 40 + tw + 8, 199, 2, MUTED, BG, ML_DATUM);
+        int dx = x + 40 + tw + 8 + mw + 8;
+        if (wx.pm10Grade > 0) { D().fillSmoothCircle(dx, 199, 4, airColor(wx.pm10Grade), BG); dx += 12; }
+        if (wx.pm25Grade > 0) D().fillSmoothCircle(dx, 199, 4, airColor(wx.pm25Grade), BG);
+        text(wx.tempDiff.c_str(), 120, 226, 2, MUTED, BG, MC_DATUM);
+      } else {
+        int x = 120 - (36 + 8 + tw + 8 + mw + airW) / 2;
+        weatherIcon(x + 18, 206, 36, wx.icon, BG);
+        temp(x + 44 + tw / 2, 207, displayTemp(wx.temp), 4, cfg.color3, BG);
+        text(wx.main.c_str(), x + 44 + tw + 8, 208, 2, MUTED, BG, ML_DATUM);
+        int dx = x + 44 + tw + 8 + mw + 8;
+        if (wx.pm10Grade > 0) { D().fillSmoothCircle(dx, 208, 4, airColor(wx.pm10Grade), BG); dx += 12; }
+        if (wx.pm25Grade > 0) D().fillSmoothCircle(dx, 208, 4, airColor(wx.pm25Grade), BG);
+      }
     }
     wxv = wx.version;
   }
@@ -282,15 +321,22 @@ void dial(const struct tm& t, bool force) {
 
 // ---- 1 Weather: big icon and temperature, details below -------------------------
 void weather(const struct tm& t, bool force) {
-  static int min = -1;
+  static int min = -1, ageMin = -2;
   static uint32_t wxv = ~0u;
-  if (force) { min = -1; wxv = ~0u; }
+  if (force) { min = -1; ageMin = -2; wxv = ~0u; }
   if (t.tm_min != min) {
     char tb[8]; smallTime(tb, sizeof(tb), t);
     char db[20]; snprintf(db, sizeof(db), "%d/%d(%s)", t.tm_mon + 1, t.tm_mday, DAY_SHORT[t.tm_wday]);
     text(tb, 16, 24, 4, WHITE, BG, ML_DATUM, 90);
-    text(db, 224, 24, 2, MUTED, BG, MR_DATUM, 110);
+    text(db, 224, 14, 2, MUTED, BG, MR_DATUM, 110);
     min = t.tm_min;
+  }
+  int curAge = (wx.valid && wx.lastSuccess) ? (int)((millis() - wx.lastSuccess) / 60000UL) : -1;
+  if (curAge != ageMin || wx.version != wxv) {
+    char ab[24];
+    if (formatWxAge(ab, sizeof(ab))) text(ab, 224, 33, 2, 0x73AE, BG, MR_DATUM, 124);
+    else D().fillRect(100, 25, 128, 17, BG);
+    ageMin = curAge;
   }
   if (wx.version == wxv) return;
   wxv = wx.version;
@@ -300,26 +346,49 @@ void weather(const struct tm& t, bool force) {
     weatherPlaceholder("날씨 정보 없음");
     return;
   }
-  weatherIcon(64, 104, 100, wx.icon, BG);
+  bool hasAir = (wx.pm10Grade > 0 || wx.pm25Grade > 0);
+  weatherIcon(60, hasAir ? 86 : 92, hasAir ? 84 : 92, wx.icon, BG);
   char tb[8]; snprintf(tb, sizeof(tb), "%d", displayTemp(wx.temp));
   int w = D().textWidth(tb, 6);
-  text(tb, 126, 96, 6, WHITE, BG, ML_DATUM);
-  ring(126 + w + 8, 80, 6, WHITE, BG);
-  text(cfg.celsius ? "C" : "F", 126 + w + 18, 80, 2, MUTED, BG, ML_DATUM);
+  text(tb, 122, hasAir ? 80 : 88, 6, WHITE, BG, ML_DATUM);
+  ring(122 + w + 8, hasAir ? 64 : 72, 6, WHITE, BG);
+  text(cfg.celsius ? "C" : "F", 122 + w + 18, hasAir ? 64 : 72, 2, MUTED, BG, ML_DATUM);
   char hl[32]; snprintf(hl, sizeof(hl), "최고%d  최저%d", displayTemp(wx.tempMax), displayTemp(wx.tempMin));
-  text(hl, 124, 132, 2, MUTED, BG, ML_DATUM);
+  text(hl, 120, hasAir ? 114 : 124, 2, MUTED, BG, ML_DATUM);
   String desc = wx.desc; if (desc.length() && (uint8_t)desc[0] < 0x80) desc.setCharAt(0, toupper(desc[0]));
-  text(desc.c_str(), 120, 170, uiTextWidth(D(), desc.c_str(), 4) <= 228 ? 4 : 2, cfg.color2, BG, MC_DATUM);
+  int descY = hasAir ? (wx.tempDiff.length() ? 138 : 148) : (wx.tempDiff.length() ? 152 : 164);
+  text(desc.c_str(), 120, descY, uiTextWidth(D(), desc.c_str(), 4) <= 228 ? 4 : 2, cfg.color2, BG, MC_DATUM);
+  if (wx.tempDiff.length()) text(wx.tempDiff.c_str(), 120, hasAir ? 161 : 176, 2, cfg.color3, BG, MC_DATUM);
+  if (hasAir) {
+    auto itemW = [&](const char* lbl, int8_t g) -> int {
+      return g > 0 ? 11 + uiTextWidth(D(), lbl, 2) + 4 + uiTextWidth(D(), airLabel(g), 2) : 0;
+    };
+    int w1 = itemW("미세", wx.pm10Grade), w2 = itemW("초미세", wx.pm25Grade);
+    int gap = (w1 && w2) ? ((w1 + w2 + 8 > 232) ? 4 : 8) : 0;
+    int ax = 120 - (w1 + gap + w2) / 2;
+    auto drawItem = [&](const char* lbl, int8_t g) {
+      if (g <= 0) return;
+      uint16_t c = airColor(g);
+      D().fillSmoothCircle(ax + 4, 181, 4, c, BG);
+      ax += 11;
+      ax += uiDrawText(D(), lbl, ax, 181, 2, MUTED, BG, ML_DATUM);
+      ax += 4;
+      ax += uiDrawText(D(), airLabel(g), ax, 181, 2, c, BG, ML_DATUM);
+      ax += gap;
+    };
+    drawItem("미세", wx.pm10Grade);
+    drawItem("초미세", wx.pm25Grade);
+  }
   const char* labels[] = {"체감", "습도", "풍속"};
-  for (int i = 0; i < 3; ++i) text(labels[i], 42 + i * 78, 198, 2, MUTED, BG, MC_DATUM);
-  temp(42, 222, displayTemp(wx.feels), 4, WHITE, BG);
+  for (int i = 0; i < 3; ++i) text(labels[i], 42 + i * 78, 200, 2, MUTED, BG, MC_DATUM);
+  temp(42, 224, displayTemp(wx.feels), 4, WHITE, BG);
   char hu[8]; snprintf(hu, sizeof(hu), "%d%%", wx.humidity);
-  text(hu, 120, 222, 4, WHITE, BG, MC_DATUM);
+  text(hu, 120, 224, 4, WHITE, BG, MC_DATUM);
   char wd[8]; snprintf(wd, sizeof(wd), "%d", (int)lroundf(cfg.mile ? wx.wind * 2.237f : wx.wind * 3.6f));
   int ww = D().textWidth(wd, 4), uw = D().textWidth(cfg.mile ? "mph" : "km/h", 2);
   int x0 = 198 - (ww + 3 + uw) / 2;
-  text(wd, x0, 222, 4, WHITE, BG, ML_DATUM);
-  text(cfg.mile ? "mph" : "km/h", x0 + ww + 3, 226, 2, MUTED, BG, ML_DATUM);
+  text(wd, x0, 224, 4, WHITE, BG, ML_DATUM);
+  text(cfg.mile ? "mph" : "km/h", x0 + ww + 3, 228, 2, MUTED, BG, ML_DATUM);
 }
 
 // ---- 5 Forecast: four day cards ---------------------------------------------------
@@ -604,6 +673,12 @@ String fieldValue(const String& key, const struct tm& t) {
   if (key == "hum") return w ? num(wx.humidity) : "--";
   if (key == "wind") return w ? num((int)lroundf(cfg.mile ? wx.wind * 2.237f : wx.wind * 3.6f)) : "--";
   if (key == "desc") return wx.desc;
+  if (key == "diff") return wx.tempDiff;
+  if (key == "wxage") { char ab[24]; return formatWxAge(ab, sizeof(ab)) ? String(ab) : String("--"); }
+  if (key == "pm10") return (w && wx.pm10 >= 0) ? num(wx.pm10) : "--";
+  if (key == "pm25") return (w && wx.pm25 >= 0) ? num(wx.pm25) : "--";
+  if (key == "pm10txt") return airLabel(wx.pm10Grade);
+  if (key == "pm25txt") return airLabel(wx.pm25Grade);
   if (key == "main") return wx.main;
   if (key == "city") return wx.cityName;
   if (key == "icon") return wx.icon;

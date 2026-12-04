@@ -8,7 +8,9 @@ struct Weather {
   bool valid = false;
   float temp = 0, feels = 0, tempMin = 0, tempMax = 0, wind = 0;   // metric: C, m/s
   int humidity = 0, pressure = 0, clouds = 0;
-  String main, desc, icon, cityName;
+  int16_t pm10 = -1, pm25 = -1;       // ug/m3, -1 unknown
+  int8_t  pm10Grade = 0, pm25Grade = 0;  // 0=unknown, 1=좋음, 2=보통, 3=나쁨, 4=매우나쁨
+  String main, desc, icon, cityName, tempDiff;
   int16_t sunrise = -1, sunset = -1;   // today, minutes after local midnight; -1 unknown
   String error;                        // last failure, for the page and the faces
   uint32_t lastFetch = 0;              // millis() of the last attempt
@@ -38,3 +40,4 @@ extern Forecast fc;
 // Current conditions and the forecast in one request, geocoding the city first
 // if it changed.
 bool fetchWeather();
+bool locateByIp(float& lat, float& lon);

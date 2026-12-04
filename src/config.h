@@ -14,6 +14,7 @@ struct Config {
   // cached here; geoFor records which city string it belongs to.
   float  lat = 37.5665f, lon = 126.9780f;
   String geoName = "서울", geoFor = "서울";
+  String dongCode;
   int    timezoneMin = 540;          // minutes offset (stock stores minutes)
   // POSIX TZ rule, so daylight saving switches automatically. Takes precedence over
   // timezoneMin; empty means "fixed timezoneMin offset" (stock behaviour).
@@ -65,6 +66,7 @@ struct Config {
     }
     geoName     = doc["geoname"]     | geoName;
     geoFor      = doc["geofor"]      | geoFor;
+    dongCode    = doc["dongcode"]    | dongCode;
     timezoneMin = doc["timezone"]    | timezoneMin;
     tz          = doc["tz"]          | tz;
     wxProvider  = doc["wxprovider"]  | wxProvider;
@@ -108,6 +110,7 @@ struct Config {
     // Integers, not floats: saves pulling a float writer into the file path.
     if (!isnan(lat) && !isnan(lon)) { doc["lat5"] = lroundf(lat * 1e5f); doc["lon5"] = lroundf(lon * 1e5f); }
     doc["geoname"] = geoName; doc["geofor"] = geoFor;
+    doc["dongcode"] = dongCode;
     doc["tz"] = tz;
     doc["wxprovider"] = wxProvider; doc["kmakey"] = kmaKey;
     doc["celsius"] = celsius;     doc["hour12"] = hour12;   doc["mile"] = mile;

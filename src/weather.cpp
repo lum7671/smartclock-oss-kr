@@ -131,48 +131,48 @@ static String coord(float v) {
 }
 
 // ---- Built-in Korean city table (PROGMEM) & KMA LCC grid ---------------------
-// Format: "한글|English|lat*100|lon*100|nx|ny\n"
+// Format: "한글|English|lat*100|lon*100|nx|ny|dongCode\n"
 static const char KR_CITIES[] PROGMEM =
-    "서울|Seoul|3757|12698|60|127\n"
-    "부산|Busan|3518|12908|98|76\n"
-    "대구|Daegu|3587|12860|89|90\n"
-    "인천|Incheon|3746|12671|55|124\n"
-    "광주|Gwangju|3516|12685|58|74\n"
-    "대전|Daejeon|3635|12738|67|100\n"
-    "울산|Ulsan|3554|12931|102|84\n"
-    "세종|Sejong|3648|12729|66|103\n"
-    "수원|Suwon|3726|12703|60|121\n"
-    "성남|Seongnam|3742|12713|63|124\n"
-    "분당|Bundang|3738|12712|62|123\n"
-    "고양|Goyang|3766|12683|57|128\n"
-    "용인|Yongin|3724|12718|64|119\n"
-    "화성|Hwaseong|3720|12683|57|119\n"
-    "평택|Pyeongtaek|3699|12711|62|114\n"
-    "안양|Anyang|3739|12696|59|123\n"
-    "부천|Bucheon|3750|12677|56|125\n"
-    "의정부|Uijeongbu|3774|12703|61|130\n"
-    "파주|Paju|3776|12678|56|131\n"
-    "춘천|Chuncheon|3788|12773|73|134\n"
-    "원주|Wonju|3734|12792|76|122\n"
-    "강릉|Gangneung|3775|12888|92|131\n"
-    "청주|Cheongju|3664|12749|69|106\n"
-    "충주|Chungju|3699|12793|76|114\n"
-    "천안|Cheonan|3681|12711|63|110\n"
-    "아산|Asan|3679|12700|60|110\n"
-    "전주|Jeonju|3582|12715|63|89\n"
-    "군산|Gunsan|3597|12674|56|92\n"
-    "목포|Mokpo|3481|12639|50|67\n"
-    "여수|Yeosu|3476|12766|73|66\n"
-    "순천|Suncheon|3495|12749|70|70\n"
-    "포항|Pohang|3602|12937|102|94\n"
-    "경주|Gyeongju|3586|12922|100|91\n"
-    "구미|Gumi|3612|12834|84|96\n"
-    "안동|Andong|3657|12873|91|106\n"
-    "창원|Changwon|3523|12868|90|77\n"
-    "진주|Jinju|3518|12811|81|75\n"
-    "김해|Gimhae|3523|12889|95|77\n"
-    "제주|Jeju|3350|12653|52|38\n"
-    "서귀포|Seogwipo|3325|12656|52|33\n";
+    "서울|Seoul|3757|12698|60|127|1111060000\n"
+    "부산|Busan|3518|12908|97|74|2611057000\n"
+    "대구|Daegu|3587|12860|89|90|2711064000\n"
+    "인천|Incheon|3746|12671|55|124|2820053000\n"
+    "광주|Gwangju|3516|12685|59|74|1224073000\n"
+    "대전|Daejeon|3635|12738|67|99|3017059000\n"
+    "울산|Ulsan|3554|12931|102|84|3114056000\n"
+    "세종|Sejong|3648|12729|65|104|3611055000\n"
+    "수원|Suwon|3726|12703|61|120|4111369000\n"
+    "성남|Seongnam|3742|12713|63|124|4113151000\n"
+    "분당|Bundang|3738|12712|62|123|4113552000\n"
+    "고양|Goyang|3766|12683|59|130|4128159000\n"
+    "용인|Yongin|3724|12718|64|119|4146151000\n"
+    "화성|Hwaseong|3720|12683|62|119|4159751000\n"
+    "평택|Pyeongtaek|3699|12711|61|115|4122066000\n"
+    "안양|Anyang|3739|12696|59|123|4117158200\n"
+    "부천|Bucheon|3750|12677|57|125|4119457000\n"
+    "의정부|Uijeongbu|3774|12703|61|131|4115059500\n"
+    "파주|Paju|3776|12678|56|131|4148051000\n"
+    "춘천|Chuncheon|3788|12773|72|133|5111067500\n"
+    "원주|Wonju|3734|12792|77|122|5113053000\n"
+    "강릉|Gangneung|3775|12888|93|131|5115061500\n"
+    "청주|Cheongju|3664|12749|69|107|4311152500\n"
+    "충주|Chungju|3699|12793|77|114|4313053500\n"
+    "천안|Cheonan|3681|12711|63|110|4413151000\n"
+    "아산|Asan|3679|12700|60|110|4420057000\n"
+    "전주|Jeonju|3582|12715|63|89|5211160500\n"
+    "군산|Gunsan|3597|12674|56|92|5213068000\n"
+    "목포|Mokpo|3481|12639|50|66|1211051000\n"
+    "여수|Yeosu|3476|12766|74|66|1213062500\n"
+    "순천|Suncheon|3495|12749|70|70|1215056000\n"
+    "포항|Pohang|3602|12937|102|94|4711152500\n"
+    "경주|Gyeongju|3586|12922|100|90|4713055000\n"
+    "구미|Gumi|3612|12834|84|96|4719051000\n"
+    "안동|Andong|3657|12873|91|105|4717069000\n"
+    "창원|Changwon|3523|12868|91|77|4812352000\n"
+    "진주|Jinju|3518|12811|81|75|4817074000\n"
+    "김해|Gimhae|3523|12889|94|77|4825054000\n"
+    "제주|Jeju|3350|12653|53|38|5011059000\n"
+    "서귀포|Seogwipo|3325|12656|53|32|5013053000\n";
 
 static String cleanKrName(String s) {
   s.trim();
@@ -190,25 +190,25 @@ static String cleanKrName(String s) {
   return s;
 }
 
-static bool lookupKrCity(const String& raw, float& lat, float& lon, int& nx, int& ny, String& label) {
+static bool lookupKrCity(const String& raw, float& lat, float& lon, int& nx, int& ny, String& label, String& dongCode) {
   String q = cleanKrName(raw);
   if (q.isEmpty()) return false;
   String ql = q; ql.toLowerCase();
   const char* p = KR_CITIES;
-  char line[64];
+  char line[80];
   while (pgm_read_byte(p)) {
     size_t i = 0;
     char ch;
     while ((ch = (char)pgm_read_byte(p++)) != '\0' && ch != '\n' && i < sizeof(line) - 1) line[i++] = ch;
     line[i] = 0;
-    char* f[6]; int nf = 0;
+    char* f[7]; int nf = 0;
     char* tok = line;
     f[nf++] = tok;
-    while (*tok && nf < 6) {
+    while (*tok && nf < 7) {
       if (*tok == '|') { *tok = 0; f[nf++] = tok + 1; }
       ++tok;
     }
-    if (nf < 6) continue;
+    if (nf < 7) continue;
     String en = f[1]; en.toLowerCase();
     if (q == f[0] || ql == en) {
       lat = atoi(f[2]) / 100.0f;
@@ -216,6 +216,7 @@ static bool lookupKrCity(const String& raw, float& lat, float& lon, int& nx, int
       nx = atoi(f[4]);
       ny = atoi(f[5]);
       label = f[0];
+      dongCode = f[6];
       return true;
     }
   }
@@ -261,31 +262,6 @@ static bool latLonToKmaGrid(float lat, float lon, int& nx, int& ny) {
   return nx >= 1 && nx <= 149 && ny >= 1 && ny <= 253;
 }
 
-static void calcSunTimes(float lat, float lon, int yday, int tzMin, int16_t& rise, int16_t& set) {
-  float g = 6.28318531f / 365.0f * (yday + 0.5f);
-  float eq = 229.18f * (0.000075f + 0.001868f * cosf(g) - 0.032077f * sinf(g) - 0.014615f * cosf(2 * g) - 0.040849f * sinf(2 * g));
-  float decl = 0.006918f - 0.399912f * cosf(g) + 0.070257f * sinf(g) - 0.006758f * cosf(2 * g) + 0.000907f * sinf(2 * g);
-  float latR = lat * 0.01745329f;
-  float cosH = (cosf(1.58533492f) / (cosf(latR) * cosf(decl))) - tanf(latR) * tanf(decl);
-  if (cosH >= 1.0f || cosH <= -1.0f) { rise = -1; set = -1; return; }
-  float haDeg = acosf(cosH) * 57.2957795f;
-  rise = (int16_t)lroundf(720.0f - 4.0f * (lon + haDeg) - eq + tzMin);
-  set  = (int16_t)lroundf(720.0f - 4.0f * (lon - haDeg) - eq + tzMin);
-}
-
-static float calcFeelsLike(float t, int hum, float windMs) {
-  float v = windMs * 3.6f;
-  if (t <= 10.0f && v > 4.8f) {
-    float vp = powf(v, 0.16f);
-    return 13.12f + 0.6215f * t - 11.37f * vp + 0.3965f * t * vp;
-  }
-  if (t >= 26.0f && hum >= 40) {
-    return t + 0.33f * (hum / 100.0f * 6.105f * expf(17.27f * t / (237.7f + t))) - 0.70f * windMs - 4.0f;
-  }
-  return t;
-}
-
-// ---- Geocoding ----------------------------------------------------------------
 static bool geocodeOpenMeteo() {
   String name = cfg.city, cc;
   name.trim();
@@ -314,22 +290,154 @@ static bool geocodeOpenMeteo() {
   return !isnan(cfg.lat) && !isnan(cfg.lon);
 }
 
-static bool resolveCity(int& nx, int& ny) {
-  if (lookupKrCity(cfg.city, cfg.lat, cfg.lon, nx, ny, cfg.geoName)) {
-    if (cfg.geoFor != cfg.city) { cfg.geoFor = cfg.city; cfg.save(); }
+static bool lookupKmaDongByCoord(float lat, float lon, int& nx, int& ny, String& dongCode, String& label) {
+  if (!latLonToKmaGrid(lat, lon, nx, ny)) return false;
+  String url = String(F("http://www.weather.go.kr/w/rest/zone/find/dong.do?x=")) + nx +
+               F("&y=") + ny + F("&lat=") + coord(lat) + F("&lon=") + coord(lon) + F("&lang=kor");
+  JsonDocument filter;
+  JsonObject r = filter.add<JsonObject>();
+  r["code"] = true; r["shortName"] = true; r["name"] = true; r["x"] = true; r["y"] = true;
+  JsonDocument doc;
+  if (!httpJson(url, doc, &filter)) return false;
+  JsonObject hit = doc[0];
+  if (hit.isNull()) return false;
+  const char* code = hit["code"] | "";
+  if (strlen(code) != 10) return false;
+  dongCode = code;
+  const char* sn = hit["shortName"] | "";
+  const char* nm = hit["name"] | "";
+  label = *sn ? String(sn) : String(nm);
+  int gx = atoi(hit["x"] | "0"), gy = atoi(hit["y"] | "0");
+  if (gx > 0 && gy > 0) { nx = gx; ny = gy; }
+  return true;
+}
+
+static bool resolveCity(int& nx, int& ny, String& dongCode) {
+  dongCode = "";
+  if (lookupKrCity(cfg.city, cfg.lat, cfg.lon, nx, ny, cfg.geoName, dongCode)) {
+    if (cfg.geoFor != cfg.city || cfg.dongCode != dongCode) {
+      cfg.geoFor = cfg.city; cfg.dongCode = dongCode; cfg.save();
+    }
     return true;
   }
   float la = 0, lo = 0;
   if (parseLatLon(cfg.city, la, lo)) {
-    cfg.lat = la; cfg.lon = lo;
+    if (cfg.geoFor == cfg.city && cfg.dongCode.length() == 10 && !isnan(cfg.lat) && !isnan(cfg.lon)) {
+      dongCode = cfg.dongCode;
+      return latLonToKmaGrid(cfg.lat, cfg.lon, nx, ny);
+    }
+    cfg.lat = la; cfg.lon = lo; cfg.dongCode = "";
+    String label;
+    if (lookupKmaDongByCoord(la, lo, nx, ny, dongCode, label)) {
+      cfg.geoName = label; cfg.dongCode = dongCode;
+      cfg.geoFor = cfg.city; cfg.save();
+      return true;
+    }
     cfg.geoName = coord(la) + ", " + coord(lo);
-    if (cfg.geoFor != cfg.city) { cfg.geoFor = cfg.city; cfg.save(); }
+    cfg.geoFor = cfg.city; cfg.save();
     return latLonToKmaGrid(cfg.lat, cfg.lon, nx, ny);
   }
   if (cfg.geoFor != cfg.city || isnan(cfg.lat) || isnan(cfg.lon)) {
+    cfg.dongCode = "";
     if (!geocodeOpenMeteo()) return false;
   }
+  if (cfg.dongCode.length() == 10) {
+    dongCode = cfg.dongCode;
+    return latLonToKmaGrid(cfg.lat, cfg.lon, nx, ny);
+  }
+  String label;
+  if (lookupKmaDongByCoord(cfg.lat, cfg.lon, nx, ny, dongCode, label)) {
+    cfg.dongCode = dongCode; cfg.save();
+    return true;
+  }
   return latLonToKmaGrid(cfg.lat, cfg.lon, nx, ny);
+}
+
+// Parse real-time 10-min observation, yesterday diff, and KASI sunrise/sunset.
+static bool fetchKmaCurrent(const String& dongCode) {
+  if (dongCode.length() != 10) return false;
+  String url = String(F("http://www.weather.go.kr/w/wnuri-fct2021/main/current-weather.do?code=")) +
+               dongCode + F("&unit=m%2Fs");
+  WiFiClient client; HTTPClient http;
+  http.useHTTP10(true); http.setTimeout(8000);
+  if (!http.begin(client, url) || http.GET() != 200) { http.end(); return false; }
+
+  Stream& s = http.getStream();
+  char buf[320];
+  bool gotTemp = false, gotFeels = false;
+  int airKind = 0;   // 1 = PM2.5, 2 = PM10
+  while (http.connected() || s.available()) {
+    size_t n = s.readBytesUntil('\n', buf, sizeof(buf) - 1);
+    if (!n && !s.available()) break;
+    buf[n] = 0;
+
+    if (const char* p = strstr(buf, "class=\"tmp\">")) {
+      p += 12;
+      if (*p == '-' || *p == '+' || isdigit((unsigned char)*p)) {
+        wx.temp = parseDec(p);
+        gotTemp = true;
+      }
+    } else if (const char* p = strstr(buf, "class=\"chill\">")) {
+      if (const char* q = strchr(p, '(')) {
+        ++q;
+        if (*q == '-' || *q == '+' || isdigit((unsigned char)*q)) {
+          wx.feels = parseDec(q);
+          gotFeels = true;
+        }
+      }
+    } else if (const char* p = strstr(buf, "class=\"w-txt\">")) {
+      p += 14;
+      const char* end = strstr(p, "</li>");
+      if (!end) end = p + strlen(p);
+      String diff;
+      bool inTag = false;
+      for (const char* c = p; c < end; ++c) {
+        if (*c == '<') { inTag = true; continue; }
+        if (*c == '>') { inTag = false; continue; }
+        if (!inTag) diff += *c;
+      }
+      diff.replace("\xE2\x84\x83", "도");
+      diff.trim();
+      wx.tempDiff = diff;
+    } else if (const char* p = strstr(buf, "ic-hm")) {
+      if (const char* v = strstr(p, "class=\"val\">")) wx.humidity = atoi(v + 12);
+    } else if (const char* p = strstr(buf, "ic-wind")) {
+      if (const char* v = strstr(p, "class=\"val\">")) {
+        v += 12;
+        while (*v && !isdigit((unsigned char)*v) && *v != '-') ++v;
+        if (*v) wx.wind = parseDec(v);
+      }
+    } else if (const char* p = strstr(buf, "sunrise")) {
+      if (const char* sp = strstr(p, "<span>")) {
+        sp += 6;
+        if (strlen(sp) >= 5 && sp[2] == ':') wx.sunrise = atoi(sp) * 60 + atoi(sp + 3);
+      }
+    } else if (const char* p = strstr(buf, "sunset")) {
+      if (const char* sp = strstr(p, "<span>")) {
+        sp += 6;
+        if (strlen(sp) >= 5 && sp[2] == ':') wx.sunset = atoi(sp) * 60 + atoi(sp + 3);
+      }
+    } else if (strstr(buf, "(PM2.5)")) {
+      airKind = 1;
+    } else if (strstr(buf, "(PM10)")) {
+      airKind = 2;
+    } else if (airKind > 0) {
+      if (const char* p = strstr(buf, "air-lvv-wrap air-lvv-")) {
+        int g = (p[21] >= '0' && p[21] <= '4') ? (p[21] - '0') : 0;
+        int16_t v = -1;
+        if (const char* q = strstr(buf, "class=\"air-lvv\">")) {
+          q += 16;
+          if (isdigit((unsigned char)*q)) v = (int16_t)atoi(q);
+        }
+        if (airKind == 1) { wx.pm25Grade = (int8_t)g; wx.pm25 = v; }
+        else if (airKind == 2) { wx.pm10Grade = (int8_t)g; wx.pm10 = v; }
+        airKind = 0;
+      }
+    }
+  }
+  http.end();
+  if (gotTemp && !gotFeels) wx.feels = wx.temp;
+  return gotTemp;
 }
 
 // ---- KMA RSS (queryDFS.jsp) + optional UltraSrtNcst --------------------------
@@ -383,7 +491,6 @@ static void fetchKmaNcst(int nx, int ny) {
     else if (!strcmp(cat, "WSD")) wx.wind = parseDec(val);
     else if (!strcmp(cat, "PTY")) pty = atoi(val);
   }
-  wx.feels = calcFeelsLike(wx.temp, wx.humidity, wx.wind);
   if (pty > 0) {
     bool isDay = wx.icon.endsWith("d");
     kmaSkyPty(4, pty, isDay, wx.icon, wx.main, wx.desc);
@@ -392,7 +499,8 @@ static void fetchKmaNcst(int nx, int ny) {
 
 static bool fetchKma() {
   int nx = 60, ny = 127;
-  if (!resolveCity(nx, ny)) {
+  String dongCode;
+  if (!resolveCity(nx, ny, dongCode)) {
     if (wx.error.isEmpty()) wx.error = F("기상청 격자 범위 밖");
     return false;
   }
@@ -463,16 +571,23 @@ static bool fetchKma() {
   http.end();
   if (!gotCur) { wx.error = F("날씨 데이터 오류"); return false; }
 
+  wx.tempDiff = "";
+  wx.sunrise = -1;
+  wx.sunset = -1;
+  wx.pm10 = -1; wx.pm25 = -1;
+  wx.pm10Grade = 0; wx.pm25Grade = 0;
+  bool gotLive = fetchKmaCurrent(dongCode);
+  if (!gotLive) wx.feels = wx.temp;
+
   time_t now = time(nullptr);
   bool isDay = (curHour >= 6 && curHour < 18);
   if (now > 1600000000) {
     struct tm lt; localtime_r(&now, &lt);
-    calcSunTimes(cfg.lat, cfg.lon, lt.tm_yday, cfg.timezoneMin, wx.sunrise, wx.sunset);
     int m = lt.tm_hour * 60 + lt.tm_min;
     if (wx.sunrise >= 0 && wx.sunset > wx.sunrise) isDay = (m >= wx.sunrise && m < wx.sunset);
+    else isDay = (lt.tm_hour >= 6 && lt.tm_hour < 18);
   }
   kmaSkyPty(curSky, curPty, isDay, wx.icon, wx.main, wx.desc);
-  wx.feels = calcFeelsLike(wx.temp, wx.humidity, wx.wind);
 
   Forecast next;
   for (int i = 0; i < 3; ++i) {
@@ -486,13 +601,15 @@ static bool fetchKma() {
     String dummyM, dummyD;
     kmaSkyPty(days[i].sky, days[i].pty, true, d.icon, dummyM, dummyD);
   }
+  fetchKmaNcst(nx, ny);
   if (next.count > 0) {
-    wx.tempMax = next.days[0].hi;
-    wx.tempMin = next.days[0].lo;
+    wx.tempMax = std::max(next.days[0].hi, wx.temp);
+    wx.tempMin = std::min(next.days[0].lo, wx.temp);
+    next.days[0].hi = wx.tempMax;
+    next.days[0].lo = wx.tempMin;
   }
   int comma = cfg.geoName.indexOf(',');
   wx.cityName = comma > 0 ? cfg.geoName.substring(0, comma) : cfg.geoName;
-  fetchKmaNcst(nx, ny);
   wx.valid = true; wx.error = ""; wx.version++;
   wx.lastSuccess = millis();
   next.valid = next.count > 0;
@@ -506,7 +623,8 @@ static bool fetchKma() {
 static bool fetchOpenMeteo() {
   if (cfg.geoFor != cfg.city || isnan(cfg.lat) || isnan(cfg.lon)) {
     int nx = 0, ny = 0;
-    if (!lookupKrCity(cfg.city, cfg.lat, cfg.lon, nx, ny, cfg.geoName)) {
+    String dummyCode;
+    if (!lookupKrCity(cfg.city, cfg.lat, cfg.lon, nx, ny, cfg.geoName, dummyCode)) {
       if (!geocodeOpenMeteo()) return false;
     } else {
       cfg.geoFor = cfg.city;
@@ -539,6 +657,9 @@ static bool fetchOpenMeteo() {
   wx.sunset = minutes(daily["sunset"][0] | "");
   wx.tempMax = his[0] | wx.temp;
   wx.tempMin = los[0] | wx.temp;
+  wx.tempDiff = "";
+  wx.pm10 = -1; wx.pm25 = -1;
+  wx.pm10Grade = 0; wx.pm25Grade = 0;
   wmoText(code, wx.main, wx.desc);
   wx.icon = String(wmoIcon(code)) + (day ? "d" : "n");
   int comma = cfg.geoName.indexOf(',');
@@ -566,4 +687,18 @@ static bool fetchOpenMeteo() {
 bool fetchWeather() {
   wx.lastFetch = millis();
   return cfg.wxProvider == "openmeteo" ? fetchOpenMeteo() : fetchKma();
+}
+
+bool locateByIp(float& lat, float& lon) {
+  String prevErr = wx.error;
+  JsonDocument filter;
+  filter["status"] = true; filter["lat"] = true; filter["lon"] = true;
+  JsonDocument doc;
+  bool ok = httpJson(F("http://ip-api.com/json/?fields=status,lat,lon"), doc, &filter);
+  wx.error = prevErr;
+  if (!ok) return false;
+  if (strcmp(doc["status"] | "", "success") != 0) return false;
+  lat = doc["lat"] | NAN;
+  lon = doc["lon"] | NAN;
+  return !isnan(lat) && !isnan(lon);
 }

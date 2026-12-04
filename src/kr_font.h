@@ -7,8 +7,9 @@ class TFT_eSPI;
 uint32_t utf8Next(const char*& p);
 
 // Compose a modern Hangul syllable (0xAC00..0xD7A3) or compat jamo (0x3131..0x3163)
-// into 16x16 MSB-first row bitmaps. Returns false for unsupported codepoints.
+// into 16x16 or 24x24 MSB-first row bitmaps. Returns false for unsupported codepoints.
 bool krCompose(uint32_t cp, uint16_t rows[16]);
+bool krCompose24(uint32_t cp, uint32_t rows[24]);
 
 // Pixel width of UTF-8 string s in TFT_eSPI font (supports ASCII + Hangul).
 int16_t uiTextWidth(TFT_eSPI& d, const char* s, uint8_t font);
