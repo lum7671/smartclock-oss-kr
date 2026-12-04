@@ -45,4 +45,5 @@ extern Forecast fc;
 // Current conditions and the forecast in one request, geocoding the city first
 // if it changed.
 bool fetchWeather();
+void recalcRunningIndex();
 bool locateByIp(float& lat, float& lon);

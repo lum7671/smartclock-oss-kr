@@ -27,7 +27,7 @@
 #include "kr_font.h"
 
 
-#define FW_VERSION "1.3.2-kr.6"   // see CHANGELOG.md
+#define FW_VERSION "1.3.2-kr.7"   // see CHANGELOG.md
 #include "build_info.h"   // FW_BUILD: commit, "+" if uncommitted changes, build time
 const char* firmwareVersion() { return FW_VERSION; }
 
@@ -40,6 +40,17 @@ TFT_eSPI& clockDisplay() {
 ESP8266WebServer server(80);
 DNSServer dns;
 Config cfg;
+
+static void normalizeRunBounds() {
+  cfg.runMinTemp = (int8_t)constrain((int)cfg.runMinTemp, -20, 25);
+  cfg.runOptMin  = (int8_t)constrain((int)cfg.runOptMin,  -10, 30);
+  cfg.runOptMax  = (int8_t)constrain((int)cfg.runOptMax,    0, 35);
+  cfg.runMaxTemp = (int8_t)constrain((int)cfg.runMaxTemp,  10, 42);
+  cfg.runWindMax = (int8_t)constrain((int)cfg.runWindMax,   2, 15);
+  if (cfg.runOptMin < cfg.runMinTemp + 2) cfg.runOptMin = cfg.runMinTemp + 2;
+  if (cfg.runOptMax < cfg.runOptMin  + 2) cfg.runOptMax = cfg.runOptMin  + 2;
+  if (cfg.runMaxTemp < cfg.runOptMax + 2) cfg.runMaxTemp = cfg.runOptMax + 2;
+}
 
 bool Config::load() {
   if (!LittleFS.exists("/config.json")) return false;
@@ -92,6 +103,13 @@ bool Config::load() {
   mqttPass    = doc["mqttpass"]    | mqttPass;
   mqttBase    = doc["mqttbase"]    | mqttBase;
   apiKey      = doc["apikey"]      | apiKey;
+  runUseFeels = doc["runfeels"]    | runUseFeels;
+  runMinTemp  = (int8_t)(doc["runmin"]    | (int)runMinTemp);
+  runOptMin   = (int8_t)(doc["runoptmin"] | (int)runOptMin);
+  runOptMax   = (int8_t)(doc["runoptmax"] | (int)runOptMax);
+  runMaxTemp  = (int8_t)(doc["runmax"]    | (int)runMaxTemp);
+  runWindMax  = (int8_t)(doc["runwind"]   | (int)runWindMax);
+  normalizeRunBounds();
   return true;
 }
 
@@ -117,6 +135,8 @@ bool Config::save() {
   doc["facesapi"] = facesApi;   doc["hacompat"] = haCompat; doc["mqtt"] = mqttOn;
   doc["mqtthost"] = mqttHost;   doc["mqttport"] = mqttPort; doc["mqttuser"] = mqttUser;
   doc["mqttpass"] = mqttPass;   doc["mqttbase"] = mqttBase; doc["apikey"] = apiKey;
+  doc["runfeels"] = runUseFeels; doc["runmin"] = runMinTemp; doc["runoptmin"] = runOptMin;
+  doc["runoptmax"] = runOptMax;  doc["runmax"] = runMaxTemp; doc["runwind"] = runWindMax;
   File f = LittleFS.open("/config.json", "w");
   if (!f) return false;
   String out;
@@ -476,6 +496,8 @@ String configJson() {
   doc["type"] = "smartclock-oss-settings"; doc["version"] = FW_VERSION;
   doc["color1"] = cfg.color1; doc["color2"] = cfg.color2; doc["color3"] = cfg.color3;
   doc["wxprovider"] = cfg.wxProvider; doc["kmakeyset"] = cfg.kmaKey.length() > 0;
+  doc["runfeels"] = cfg.runUseFeels; doc["runmin"] = cfg.runMinTemp; doc["runoptmin"] = cfg.runOptMin;
+  doc["runoptmax"] = cfg.runOptMax;  doc["runmax"] = cfg.runMaxTemp; doc["runwind"] = cfg.runWindMax;
   // NOTE: stock leaked ssid/password/weatherkey here in cleartext. We deliberately
   // DO NOT expose secrets via /config. (See security notes in docs.) Weather comes
   // from Open-Meteo, so stock's "weatherkey" setting is not accepted.
@@ -484,7 +506,7 @@ String configJson() {
 
 // Applies one setting to cfg (not saved). Shared by /api/set and settings restore.
 // Returns "" on success, otherwise the reason ("Unknown Key" for unknown keys).
-bool timeChanged = false;
+bool timeChanged = false, runDirty = false;
 String applySetting(const String& key, const String& val) {
   if      (key == "city")       { if (val != cfg.city) { cfg.city = val; cfg.geoFor = ""; wxRefresh = true; } }   // re-geocode
   else if (key == "ntp")        { cfg.ntp = val; timeChanged = true; }
@@ -525,6 +547,31 @@ String applySetting(const String& key, const String& val) {
     if (val != cfg.wxProvider) { cfg.wxProvider = val; wxRefresh = true; }
   }
   else if (key == "kmakey")     { cfg.kmaKey = val; cfg.kmaKey.trim(); wxRefresh = true; }
+  else if (key == "runfeels")   { cfg.runUseFeels = (val == "1" || val == "true"); runDirty = true; }
+  else if (key == "runmin")     { cfg.runMinTemp = (int8_t)val.toInt(); runDirty = true; }
+  else if (key == "runoptmin")  { cfg.runOptMin  = (int8_t)val.toInt(); runDirty = true; }
+  else if (key == "runoptmax")  { cfg.runOptMax  = (int8_t)val.toInt(); runDirty = true; }
+  else if (key == "runmax")     { cfg.runMaxTemp = (int8_t)val.toInt(); runDirty = true; }
+  else if (key == "runwind")    { cfg.runWindMax = (int8_t)val.toInt(); runDirty = true; }
+  else if (key == "runcfg") {
+    int v[6], n = 0;
+    const char* p = val.c_str();
+    while (*p && n < 6) {
+      v[n++] = atoi(p);
+      p = strchr(p, ',');
+      if (!p) break;
+      ++p;
+    }
+    if (n != 6) return F("Invalid runcfg");
+    cfg.runUseFeels = v[0] != 0;
+    cfg.runMinTemp  = (int8_t)v[1];
+    cfg.runOptMin   = (int8_t)v[2];
+    cfg.runOptMax   = (int8_t)v[3];
+    cfg.runMaxTemp  = (int8_t)v[4];
+    cfg.runWindMax  = (int8_t)v[5];
+    normalizeRunBounds();
+    runDirty = true;
+  }
   else return F("Unknown Key");
   return "";
 }
@@ -532,6 +579,7 @@ String applySetting(const String& key, const String& val) {
 // After settings change: apply time rules and redraw (colours, units, formats, faces).
 void settingsApplied() {
   if (timeChanged) { applyTime(); timeChanged = false; }
+  if (runDirty) { runDirty = false; normalizeRunBounds(); if (wx.valid) recalcRunningIndex(); }
   brightnessDirty = true;   // the loop applies day or night brightness
   if (mode != MODE_RUN) setBacklight(cfg.brightness);
   faceInvalidate();

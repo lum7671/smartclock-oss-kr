@@ -140,6 +140,10 @@ a{color:var(--accent)}
 #overlay div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px 28px;text-align:center;box-shadow:var(--shadow);max-width:340px}
 .spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;margin:0 auto 12px}
 @keyframes s{to{transform:rotate(360deg)}}
+.rbar{position:relative;height:10px;border-radius:99px;background:var(--bad);overflow:hidden;margin:10px 0 4px}
+.rbar i{position:absolute;top:0;bottom:0}
+.rdot{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--text);transform:translate(-50%,-50%);z-index:2}
+.rlbl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -258,6 +262,38 @@ a{color:var(--accent)}
       <span class="lbl">마지막 갱신<span class="hint" id="wxAge">—</span></span>
       <button class="btn" id="wxSyncBtn" onclick="syncWeather()">지금 동기화</button></div>
     <p class="note" id="wxProviderNote">기상청 10분 실황과 3일 예보를 10분마다 자동 갱신합니다. 위도,경도 입력 시 정확한 읍·면·동 단위로 조회됩니다.</p>
+  </section>
+
+  <section class="card settings wide" id="runCard">
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="5" r="2.2"/><path d="M7 13l4-3 3 2 3-3M12 12l-2 5-4 2M14 14l3 2 1 5"/></svg>달리기 날씨 설정<span class="pill" id="runLive" style="margin-left:auto"><i></i><span>대기 중</span></span></h2>
+    <div class="field" style="margin-top:0">
+      <label>러너 성향 프리셋</label>
+      <div class="chips" id="runPresets" style="margin-top:0"></div>
+      <span class="hint" id="runPresetDesc" style="font-size:12.5px;color:var(--muted)"></span>
+    </div>
+    <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+      <span class="lbl">온도 판별 기준<span class="hint">달리기 중에는 체온이 오르므로 바람·습도를 반영한 체감온도를 권장합니다</span></span>
+      <div class="seg" id="runfeelsSeg"><button type="button" data-v="1">체감온도 (권장)</button><button type="button" data-v="0">실제 기온</button></div>
+    </div>
+    <div style="margin-top:8px">
+      <div class="rbar"><i id="rCold" style="background:var(--warn)"></i><i id="rOpt" style="background:var(--accent)"></i><i id="rWarm" style="background:var(--warn)"></i><span class="rdot" id="rDot" hidden></span></div>
+      <div class="rlbl"><span id="rLbl0">-15°</span><span id="rLbl1">추위 한계</span><span id="rLbl2">최적</span><span id="rLbl3">더위 한계</span><span id="rLbl4">40°</span></div>
+    </div>
+    <div class="grid2" style="margin-top:10px">
+      <div class="field"><label for="runmin">추위 한계 (안 좋음 기준)</label>
+        <div class="range" style="max-width:none"><input type="range" min="-20" max="20" id="runmin"><output></output></div></div>
+      <div class="field"><label for="runoptmin">최적 최저 온도</label>
+        <div class="range" style="max-width:none"><input type="range" min="-10" max="28" id="runoptmin"><output></output></div></div>
+      <div class="field"><label for="runoptmax">최적 최고 온도</label>
+        <div class="range" style="max-width:none"><input type="range" min="0" max="35" id="runoptmax"><output></output></div></div>
+      <div class="field"><label for="runmax">더위 한계 (안 좋음 기준)</label>
+        <div class="range" style="max-width:none"><input type="range" min="15" max="42" id="runmax"><output></output></div></div>
+    </div>
+    <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+      <span class="lbl">바람 주의 기준<span class="hint">기준을 넘으면 맞바람·체온 저하 감점이 커집니다</span></span>
+      <div class="range"><input type="range" min="2" max="12" id="runwind"><output style="min-width:110px"></output></div>
+    </div>
+    <p class="note"><strong>비·눈</strong>이 오거나 <strong>미세·초미세먼지가 '나쁨' 이상</strong>이면 온도 설정과 무관하게 항상 <strong>안 좋음</strong>으로 판별합니다. (러닝 가이드: 달리기 중 체온 상승으로 평소보다 서늘한 체감 8~15°C·바람 3m/s 이하가 가장 쾌적하며, 추위 민감/열이 많음 프리셋으로 간편 조절 가능)</p>
   </section>
 
   <section class="card settings">
@@ -457,7 +493,7 @@ function bindInputs(){
   all('[data-key]').forEach(el=>{
     const key=el.dataset.key;
     if(el.classList.contains('seg')){
-      el.querySelectorAll('button').forEach(b=>b.onclick=async()=>{if(await set(key,b.dataset.v)){paintSeg(el,b.dataset.v);if(key==='nightauto')nightRows(b.dataset.v);if(key==='wxprovider'){wxUi(b.dataset.v);setTimeout(poll,2500)}if(key==='city')setTimeout(poll,300)}});return}
+      el.querySelectorAll('button').forEach(b=>b.onclick=async()=>{if(await set(key,b.dataset.v)){paintSeg(el,b.dataset.v);if(key==='nightauto')nightRows(b.dataset.v);if(key==='wxprovider'){wxUi(b.dataset.v);setTimeout(poll,2500)}if(key==='city')setTimeout(poll,300);if(key==='celsius'||key==='mile')paintRun()}});return}
     if(el.id==='tz'){el.onchange=()=>{const c=el.value==='custom';$('tzCustomBox').hidden=!c;if(!c)set('tz',el.value);else $('tzCustom').focus()};return}
     if(el.type==='range'){const out=el.nextElementSibling,show=()=>out.textContent=el.value+'%';
       el.addEventListener('input',()=>{show();if(el.dataset.live){clearTimeout(el.h);el.h=setTimeout(()=>set(key,el.value),250)}});
@@ -503,6 +539,7 @@ function fillConfig(c){
   if(!c.tz){const o=new Option('고정 오프셋 '+(c.timezone>=0?'+':'')+(c.timezone/60)+'시간 (서머타임 없음)','');z.add(o,0);z.value=''}
   else if([...z.options].some(o=>o.value===c.tz))z.value=c.tz;
   else{z.value='custom';$('tzCustomBox').hidden=false;$('tzCustom').value=c.tz}
+  paintRun(c);
 }
 
 const bars=r=>{const n=r>-55?4:r>-65?3:r>-75?2:1;return '<span class="sig">'+[5,8,11,14].map((h,i)=>`<b style="height:${h}px" class="${i<n?'on':''}"></b>`).join('')+'</span>'};
@@ -529,6 +566,7 @@ function fillStatus(s){
     $('tWxS').textContent=[(s.weather.city||''),s.weather.desc,s.weather.diff,run,air,'습도 '+s.weather.humidity+'%'].filter(Boolean).join(' · ')}
   else{$('tWx').textContent=s.weatherError?'오류':'대기 중…';
     $('tWxS').textContent=s.weatherError||'첫 날씨 업데이트 대기 중'}
+  updateRunLive(s);
   $('sunTimes').textContent=s.sunset?'일몰 '+s.sunset+' 어둡게, 일출 '+s.sunrise+' 밝게':'날씨 위치 설정이 필요합니다';
   const ago=s.weatherAge;
   $('wxAge').textContent=ago===undefined?(s.weatherError?'실패: '+s.weatherError:'대기 중'):ago<60?'방금 전':ago<3600?Math.floor(ago/60)+'분 전':Math.floor(ago/3600)+'시간 전';
@@ -699,6 +737,68 @@ phDrop.ondragover=e=>{e.preventDefault();phDrop.classList.add('over')};phDrop.on
 phDrop.ondrop=e=>{e.preventDefault();phDrop.classList.remove('over');addPhotos([...e.dataTransfer.files].filter(f=>f.type.startsWith('image/')))};
 
 all('select.hours').forEach(s=>{for(let h=0;h<24;h++)s.add(new Option((h<12?'오전 ':'오후 ')+(h%12||12)+'시',h))});
+const RUN_PRESETS=[
+  {id:'std',name:'표준 (권장)',v:[1,0,10,18,27,5],desc:'러닝 가이드 기준(체감 10~18°C 최적, 0°C 이하·27°C 이상 안 좋음)'},
+  {id:'cold',name:'추위 민감',v:[1,6,14,22,28,4],desc:'추위에 민감한 분용(체감 6°C 이하·바람 4m/s 초과 시 감점 강화)'},
+  {id:'warm',name:'열이 많음',v:[1,-2,6,14,22,6],desc:'몸에 열이 많은 분용(서늘한 6~14°C 최적, 22°C 이상 안 좋음)'},
+  {id:'all',name:'사계절',v:[1,-5,8,20,30,7],desc:'넓은 온도·바람 허용 범위(체감 -5~30°C 구간 활동)'}
+];
+const dispT=c=>['false','0'].includes(String(cfg.celsius))?Math.round(c*9/5+32)+'°F':c+'°C';
+const dispW=w=>['true','1'].includes(String(cfg.mile))?`${w} m/s (${Math.round(w*2.237)} mph)`:`${w} m/s (${Math.round(w*3.6)} km/h)`;
+let runFeels=1;
+function runVals(){return[runFeels,+$('runmin').value,+$('runoptmin').value,+$('runoptmax').value,+$('runmax').value,+$('runwind').value]}
+function clampRun(src){
+  let [f,mn,ol,oh,mx,w]=runVals();
+  if(src==='runmin'){if(ol<mn+2)ol=mn+2;if(oh<ol+2)oh=ol+2;if(mx<oh+2)mx=oh+2}
+  else if(src==='runoptmin'){if(mn>ol-2)mn=ol-2;if(oh<ol+2)oh=ol+2;if(mx<oh+2)mx=oh+2}
+  else if(src==='runoptmax'){if(ol>oh-2)ol=oh-2;if(mn>ol-2)mn=ol-2;if(mx<oh+2)mx=oh+2}
+  else if(src==='runmax'){if(oh>mx-2)oh=mx-2;if(ol>oh-2)ol=oh-2;if(mn>ol-2)mn=ol-2}
+  $('runmin').value=mn;$('runoptmin').value=ol;$('runoptmax').value=oh;$('runmax').value=mx;
+}
+function paintRun(c){
+  if(c){
+    runFeels=c.runfeels===false||c.runfeels===0?0:1;
+    $('runmin').value=c.runmin??0;$('runoptmin').value=c.runoptmin??10;
+    $('runoptmax').value=c.runoptmax??18;$('runmax').value=c.runmax??27;$('runwind').value=c.runwind??5;
+  }
+  const v=runVals(),[f,mn,ol,oh,mx,w]=v;
+  paintSeg($('runfeelsSeg'),f);
+  ['runmin','runoptmin','runoptmax','runmax'].forEach((id,i)=>$(id).nextElementSibling.textContent=dispT(v[i+1]));
+  $('runwind').nextElementSibling.textContent=dispW(w);
+  const hit=RUN_PRESETS.find(p=>p.v.every((x,i)=>x===v[i]));
+  $('runPresets').innerHTML=RUN_PRESETS.map(p=>`<button type="button" class="chip${hit&&hit.id===p.id?' on':''}" data-p="${p.id}">${p.name}</button>`).join('');
+  all('#runPresets .chip').forEach(b=>b.onclick=()=>{const p=RUN_PRESETS.find(x=>x.id===b.dataset.p);if(!p)return;
+    [runFeels,$('runmin').value,$('runoptmin').value,$('runoptmax').value,$('runmax').value,$('runwind').value]=p.v;paintRun();saveRun()});
+  $('runPresetDesc').textContent=hit?hit.desc:'직접 설정';
+  const pct=t=>Math.max(0,Math.min(100,(t+15)/55*100));
+  const p0=pct(mn),p1=pct(ol),p2=pct(oh),p3=pct(mx);
+  $('rCold').style.left=p0+'%';$('rCold').style.width=Math.max(0,p1-p0)+'%';
+  $('rOpt').style.left=p1+'%';$('rOpt').style.width=Math.max(0,p2-p1)+'%';
+  $('rWarm').style.left=p2+'%';$('rWarm').style.width=Math.max(0,p3-p2)+'%';
+  $('rLbl0').textContent=dispT(-15);$('rLbl1').textContent='추위 '+dispT(mn);
+  $('rLbl2').textContent='최적 '+dispT(ol)+'~'+dispT(oh);$('rLbl3').textContent='더위 '+dispT(mx);$('rLbl4').textContent=dispT(40);
+  updateRunLive(st);
+}
+function updateRunLive(s){
+  const el=$('runLive'),dot=$('rDot');
+  if(!s||!s.weather||s.weather.runGrade===undefined||s.weather.runGrade<0){el.className='pill';el.lastElementChild.textContent='대기 중';dot.hidden=true;return}
+  const rg=['안 좋음','별로 안 좋음','좋음','최적'],cls=['bad','warn','ok','ok'],g=s.weather.runGrade;
+  el.className='pill '+cls[g];el.lastElementChild.textContent=`현재: ${rg[g]} · ${s.weather.runScore}점`;
+  const curT=runFeels?s.weather.feels:s.weather.temp;
+  dot.hidden=false;dot.style.left=Math.max(0,Math.min(100,(curT+15)/55*100))+'%';
+}
+async function saveRun(){
+  const v=runVals();
+  if(await set('runcfg',v.join(','))){
+    [cfg.runfeels,cfg.runmin,cfg.runoptmin,cfg.runoptmax,cfg.runmax,cfg.runwind]=[!!v[0],v[1],v[2],v[3],v[4],v[5]];
+    await poll();
+  }
+}
+$('runfeelsSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{runFeels=+b.dataset.v;paintRun();saveRun()});
+['runmin','runoptmin','runoptmax','runmax','runwind'].forEach(id=>{
+  $(id).addEventListener('input',()=>{clampRun(id);paintRun()});
+  $(id).addEventListener('change',()=>saveRun());
+});
 bindInputs();renderThemes();
 (async()=>{try{fillConfig(await(await fetch('/config')).json())}catch(e){toast('설정을 불러오지 못했습니다',1)}await poll();loadPhotos();loadInteg();setInterval(poll,5000)})();
 </script>

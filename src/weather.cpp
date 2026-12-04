@@ -248,15 +248,13 @@ static bool parseLatLon(const String& raw, float& lat, float& lon) {
 }
 
 static bool latLonToKmaGrid(float lat, float lon, int& nx, int& ny) {
+  if (lat < 31.0f || lat > 41.0f || lon < 123.0f || lon > 133.0f) return false;
   const float DEGRAD = 3.14159265f / 180.0f;
-  const float RE_GRID = 6371.00877f / 5.0f;
-  const float SN = 0.71556685f, SF = 1.79302563f, RO = 1366.777783f;
-  const float olon = 126.0f * DEGRAD;
-  float ra = RE_GRID * SF / powf(tanf(0.78539816f + lat * DEGRAD * 0.5f), SN);
-  float theta = lon * DEGRAD - olon;
-  if (theta > 3.14159265f) theta -= 6.28318531f;
-  if (theta < -3.14159265f) theta += 6.28318531f;
-  theta *= SN;
+  const float SN = 0.71556685f, RO = 1366.777783f;
+  // 4th-degree polynomial for ra(lat) over Korea (0 grid mismatch vs powf/tanf).
+  float d = lat - 36.0f;
+  float ra = (((1e-7f * d - 0.0010083f) * d + 0.0300063f) * d - 21.7696772f) * d + 1410.2051956f;
+  float theta = (lon - 126.0f) * DEGRAD * SN;
   nx = (int)floorf(ra * sinf(theta) + 43.0f + 0.5f);
   ny = (int)floorf(RO - ra * cosf(theta) + 136.0f + 0.5f);
   return nx >= 1 && nx <= 149 && ny >= 1 && ny <= 253;
@@ -353,15 +351,26 @@ static bool resolveCity(int& nx, int& ny, String& dongCode) {
   return latLonToKmaGrid(cfg.lat, cfg.lon, nx, ny);
 }
 
+struct RunSlot { int8_t hour, pty, pop, reh; float temp, ws; };
+static RunSlot lastRunSlots[8];
+static int lastRunSlotCnt = 0;
+static int8_t lastCurPty = 0;
+
 static int runTempPenalty(float t) {
-  if (t >= 10.0f && t <= 18.0f) return 0;
-  if (t >= 5.0f && t < 10.0f)   return (int)((10.0f - t) * 3.0f);
-  if (t > 18.0f && t <= 23.0f)  return (int)((t - 18.0f) * 3.0f);
-  if (t >= 0.0f && t < 5.0f)    return 15 + (int)((5.0f - t) * 4.0f);
-  if (t > 23.0f && t <= 28.0f)  return 15 + (int)((t - 23.0f) * 5.0f);
-  if (t >= -5.0f && t < 0.0f)   return 35 + (int)((0.0f - t) * 5.0f);
-  if (t > 28.0f && t <= 32.0f)  return 40 + (int)((t - 28.0f) * 6.0f);
-  return 75;
+  float limLo = (float)cfg.runMinTemp;
+  float optLo = (float)cfg.runOptMin;
+  float optHi = (float)cfg.runOptMax;
+  float limHi = (float)cfg.runMaxTemp;
+  if (optLo < limLo + 2.0f) optLo = limLo + 2.0f;
+  if (optHi < optLo + 2.0f) optHi = optLo + 2.0f;
+  if (limHi < optHi + 2.0f) limHi = optHi + 2.0f;
+  if (t >= optLo && t <= optHi) return 0;
+  if (t < optLo) {
+    if (t >= limLo) return (int)lroundf(62.0f * (optLo - t) / (optLo - limLo));
+    return std::min(80, 62 + (int)lroundf((limLo - t) * 4.0f));
+  }
+  if (t <= limHi) return (int)lroundf(62.0f * (t - optHi) / (limHi - optHi));
+  return std::min(80, 62 + (int)lroundf((t - limHi) * 4.0f));
 }
 
 static int calcRunScore(float tempC, int hum, float windMs, int pty, int pop, int8_t pm10G, int8_t pm25G) {
@@ -377,22 +386,24 @@ static int calcRunScore(float tempC, int hum, float windMs, int pty, int pop, in
   else if (air == 3) pen += 65;
   else if (air >= 4) pen += 85;
 
-  if (tempC >= 20.0f) {
-    if (hum >= 85) pen += 30;
-    else if (hum >= 75) pen += 20;
+  if (tempC >= (float)cfg.runOptMax) {
+    if (hum >= 85) pen += 25;
+    else if (hum >= 75) pen += 16;
     else if (hum >= 65) pen += 8;
   } else {
-    if (hum >= 85) pen += 10;
-    else if (hum >= 75) pen += 5;
-    else if (hum < 25) pen += 5;
+    if (hum >= 85) pen += 8;
+    else if (hum >= 75) pen += 4;
+    else if (hum < 25) pen += 4;
   }
 
-  if (windMs >= 11.0f) pen += 55;
-  else if (windMs >= 8.0f) pen += 35;
-  else if (windMs >= 5.5f) pen += 20;
-  else if (windMs >= 3.0f) pen += 8;
+  float wMax = (float)constrain((int)cfg.runWindMax, 2, 15);
+  float wHalf = wMax * 0.5f, wHigh = wMax * 1.6f;
+  if (windMs > wHigh) pen += std::min(65, 40 + (int)lroundf((windMs - wHigh) * 6.0f));
+  else if (windMs > wMax) pen += 14 + (int)lroundf(26.0f * (windMs - wMax) / (wHigh - wMax));
+  else if (windMs > wHalf) pen += (int)lroundf(14.0f * (windMs - wHalf) / (wMax - wHalf));
 
   int s = constrain(100 - pen, 0, 100);
+  if (pty > 0 && pty != 5 && s > 35) s = 35;
   if (air == 3 && s > 35) s = 35;
   else if (air >= 4 && s > 15) s = 15;
   return s;
@@ -403,6 +414,33 @@ static int8_t runScoreToGrade(int score) {
   if (score >= 62) return 2;   // 좋음
   if (score >= 40) return 1;   // 별로 안 좋음
   return 0;                    // 안 좋음
+}
+
+static void applyRunningScore() {
+  float baseT = cfg.runUseFeels ? wx.feels : wx.temp;
+  wx.runScore = (int8_t)calcRunScore(baseT, wx.humidity, wx.wind, lastCurPty, wx.popNow, wx.pm10Grade, wx.pm25Grade);
+  wx.runGrade = runScoreToGrade(wx.runScore);
+  int bestRank = -999;
+  wx.runBestHour = -1;
+  wx.runBestScore = wx.runScore;
+  for (int i = 0; i < lastRunSlotCnt; ++i) {
+    if (lastRunSlots[i].hour < 6 || lastRunSlots[i].hour > 24) continue;
+    int sc = (i == 0) ? (int)wx.runScore
+                      : calcRunScore(lastRunSlots[i].temp, lastRunSlots[i].reh, lastRunSlots[i].ws,
+                                     lastRunSlots[i].pty, lastRunSlots[i].pop, wx.pm10Grade, wx.pm25Grade);
+    int rank = sc - ((lastRunSlots[i].hour == 6 || lastRunSlots[i].hour == 24) ? 4 : 0);
+    if (rank > bestRank) {
+      bestRank = rank;
+      wx.runBestHour = lastRunSlots[i].hour;
+      wx.runBestScore = (int8_t)sc;
+    }
+  }
+}
+
+void recalcRunningIndex() {
+  if (!wx.valid) return;
+  applyRunningScore();
+  wx.version++;
 }
 
 // Parse real-time 10-min observation, yesterday diff, and KASI sunrise/sunset.
@@ -577,8 +615,7 @@ static bool fetchKma() {
     bool hasRep = false;
   } days[3];
 
-  struct RunSlot { int8_t hour, pty, pop, reh; float temp, ws; } slots[8];
-  int slotCnt = 0;
+  lastRunSlotCnt = 0;
 
   Stream& s = http.getStream();
   char buf[160], val[32];
@@ -619,8 +656,8 @@ static bool fetchKma() {
           curHour = sHour; curSky = sSky; curPty = sPty; curPop = sPop;
           gotCur = true;
         }
-        if (sDay == 0 && slotCnt < 8) {
-          slots[slotCnt++] = {(int8_t)sHour, (int8_t)sPty, (int8_t)sPop, (int8_t)sReh, sTemp, sWs};
+        if (sDay == 0 && lastRunSlotCnt < 8) {
+          lastRunSlots[lastRunSlotCnt++] = {(int8_t)sHour, (int8_t)sPty, (int8_t)sPop, (int8_t)sReh, sTemp, sWs};
         }
         if (sDay >= 0 && sDay < 3) {
           DayAgg& d = days[sDay];
@@ -676,22 +713,8 @@ static bool fetchKma() {
   if (ncstPty > 0) curPty = ncstPty;
   if (rainNow && curPty == 0) curPty = 1;
   wx.popNow = (int8_t)constrain(curPop, 0, 100);
-  wx.runScore = (int8_t)calcRunScore(wx.feels, wx.humidity, wx.wind, curPty, curPop, wx.pm10Grade, wx.pm25Grade);
-  wx.runGrade = runScoreToGrade(wx.runScore);
-  int bestRank = -999;
-  wx.runBestHour = -1;
-  wx.runBestScore = wx.runScore;
-  for (int i = 0; i < slotCnt; ++i) {
-    if (slots[i].hour < 6 || slots[i].hour > 24) continue;
-    int sc = (i == 0) ? (int)wx.runScore
-                      : calcRunScore(slots[i].temp, slots[i].reh, slots[i].ws, slots[i].pty, slots[i].pop, wx.pm10Grade, wx.pm25Grade);
-    int rank = sc - ((slots[i].hour == 6 || slots[i].hour == 24) ? 4 : 0);
-    if (rank > bestRank) {
-      bestRank = rank;
-      wx.runBestHour = slots[i].hour;
-      wx.runBestScore = (int8_t)sc;
-    }
-  }
+  lastCurPty = (int8_t)curPty;
+  applyRunningScore();
   if (next.count > 0) {
     wx.tempMax = std::max(next.days[0].hi, wx.temp);
     wx.tempMin = std::min(next.days[0].lo, wx.temp);
@@ -753,10 +776,9 @@ static bool fetchOpenMeteo() {
   int pty = code >= 61 ? 1 : (code >= 51 && code <= 57) ? 5 : 0;
   int pop = pops[0] | 0;
   wx.popNow = (int8_t)constrain(pop, 0, 100);
-  wx.runScore = (int8_t)calcRunScore(wx.feels, wx.humidity, wx.wind, pty, pop, 0, 0);
-  wx.runGrade = runScoreToGrade(wx.runScore);
-  wx.runBestHour = -1;
-  wx.runBestScore = wx.runScore;
+  lastRunSlotCnt = 0;
+  lastCurPty = (int8_t)pty;
+  applyRunningScore();
   wmoText(code, wx.main, wx.desc);
   wx.icon = String(wmoIcon(code)) + (day ? "d" : "n");
   int comma = cfg.geoName.indexOf(',');

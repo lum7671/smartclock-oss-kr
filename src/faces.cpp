@@ -595,8 +595,8 @@ void running(const struct tm& t, bool force) {
     uiDrawText(D(), v, x + uiTextWidth(D(), k, 2) + 4, y, 2, vc, PANEL, ML_DATUM);
   };
   char b[20];
-  snprintf(b, sizeof(b), "%d°", displayTemp(wx.feels));
-  kv(20, 178, "체감", b, WHITE);
+  snprintf(b, sizeof(b), "%d°", displayTemp(cfg.runUseFeels ? wx.feels : wx.temp));
+  kv(20, 178, cfg.runUseFeels ? "체감" : "기온", b, WHITE);
   snprintf(b, sizeof(b), "%d%%", wx.humidity);
   kv(126, 178, "습도", b, WHITE);
 

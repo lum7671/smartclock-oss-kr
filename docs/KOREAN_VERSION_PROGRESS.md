@@ -152,3 +152,19 @@
   - `firmware.bin` = `514,816 B` (여유 `1,280 B`), RAM `44,084 B` (53.8%)
   - `run_safety_tests.py`: PASS, `run_face_preview.py`: PASS (`0`픽셀 차이)
   - 실기기 `V1.3.2-kr.6` OTA 배포 후 `야탑1동` `pm10: 45 (보통)`, `pm25: 30 (보통)` 정상 수신 및 `runScore: 81`, `runGrade: 2 (좋음)`, `runBestHour: 18 (15~18시)` 반영 확인
+
+---
+
+## v1.3.2-kr.7 개선 작업 (2026-12-04)
+
+### 1. 달리기 날씨 사용자 설정 (`달리기 날씨 설정`) 및 플래시 예산 확보
+- [x] **플래시 예산 회수**: `src/weather.cpp`의 `latLonToKmaGrid()`에서 `powf`/`tanf` 호출을 한반도 영역(`31~41°N, 123~133°E`) 4차 호너(Horner) 다항식 근사로 대체(6,400격자 오차 0)하여 ~3.2 KB 회수
+- [x] **설정 구조체 및 API 확장** (`src/config.h`, `src/main.cpp`): `runUseFeels`(`runfeels`), `runMinTemp`(`runmin`), `runOptMin`(`runoptmin`), `runOptMax`(`runoptmax`), `runMaxTemp`(`runmax`), `runWindMax`(`runwind`) 및 원자적 일괄 저장 키 `runcfg` 추가, 저장 즉시 `recalcRunningIndex()`로 `FACE_RUNNING` 즉시 재계산
+- [x] **달리기 지수 파라미터화** (`src/weather.cpp`, `src/faces.cpp`): 비·눈 및 미세/초미세먼지 `나쁨` 이상은 항상 `안 좋음`으로 유지하고, 온도·체감온도·풍속·습도 구간을 사용자 설정 기준으로 산출하며 시계 화면 라벨(`체감`/`기온`) 연동
+- [x] **웹 설정 UI 추가** (`web/index.html`): `달리기 날씨 설정` 카드 신설 — 러너 성향 프리셋 4종(`표준 (권장)` · `추위 민감` · `열이 많음` · `사계절`), 온도 판별 기준 토글(`체감온도`/`실제 기온`), 실시간 온도 구간 바, 추위/최적/더위/바람 슬라이더 및 현재 달리기 지수 배지 제공
+- [x] **빌드·테스트 검증**:
+  - `uvx --from platformio pio run`: `firmware.bin` = `514,512 B` (한도 `516,096 B`, 여유 `1,584 B`), RAM `44,240 B` (54.0%)
+  - `python3 tests/run_safety_tests.py`: PASS
+  - `node --check` (웹 JS 문법) & 스코어링 10종 시나리오 검증 PASS
+  - 실기기(`http://172.30.1.82/`) `V1.3.2-kr.7` OTA 배포 및 검증 완료 (`recovery: false`, `heap: 24,872 B`, `heapLow: 23,968 B`, `야탑1동` `runScore: 72 (좋음)`, `/config` `runfeels/runmin/runoptmin/runoptmax/runmax/runwind` 노출 확인)
+  - `README.md` 달리기 날씨 및 설정 가이드 반영, 스크린샷 5종([kr_faces.png](images/kr_faces.png), [kr_running_faces.png](images/kr_running_faces.png), [kr_settings-overview.png](images/kr_settings-overview.png), [kr_settings-weather.png](images/kr_settings-weather.png), [kr_settings-running.png](images/kr_settings-running.png)) 갱신 완료

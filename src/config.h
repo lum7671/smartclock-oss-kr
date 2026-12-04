@@ -47,6 +47,14 @@ struct Config {
   int    mqttPort = 1883;
   String apiKey;                     // for scripts calling the faces API; never exported
 
+  // Running weather criteria (FACE_RUNNING). Rain/snow and PM10/PM2.5 bad+ always mark bad.
+  bool   runUseFeels = true;         // true = feels-like temp, false = actual temp
+  int8_t runMinTemp  = 0;            // cold limit (C): at or below -> bad
+  int8_t runOptMin   = 10;           // optimal range low (C)
+  int8_t runOptMax   = 18;           // optimal range high (C)
+  int8_t runMaxTemp  = 27;           // heat limit (C): at or above -> bad
+  int8_t runWindMax  = 5;            // wind caution threshold (m/s)
+
   bool load();
   bool save();
 };
