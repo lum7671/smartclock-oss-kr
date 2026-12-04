@@ -8,16 +8,18 @@
 struct Config {
   String ssid;
   String password;
-  String city        = "Sydney";
+  String city        = "서울";
   String ntp         = "pool.ntp.org";
   // Open-Meteo works from coordinates. The city is geocoded once and the result
   // cached here; geoFor records which city string it belongs to.
-  float  lat = NAN, lon = NAN;
-  String geoName, geoFor;
-  int    timezoneMin = 600;          // minutes offset (stock stores minutes)
+  float  lat = 37.5665f, lon = 126.9780f;
+  String geoName = "서울", geoFor = "서울";
+  int    timezoneMin = 540;          // minutes offset (stock stores minutes)
   // POSIX TZ rule, so daylight saving switches automatically. Takes precedence over
   // timezoneMin; empty means "fixed timezoneMin offset" (stock behaviour).
-  String tz          = "AEST-10AEDT,M10.1.0,M4.1.0/3";   // Sydney/Melbourne/Canberra
+  String tz          = "KST-9";   // Seoul (Korea Standard Time)
+  String wxProvider  = "kma";     // "kma" or "openmeteo"
+  String kmaKey;                  // optional data.go.kr service key for ultra-short obs
   bool   celsius     = true;
   bool   hour12      = true;
   bool   mile        = false;
@@ -65,6 +67,8 @@ struct Config {
     geoFor      = doc["geofor"]      | geoFor;
     timezoneMin = doc["timezone"]    | timezoneMin;
     tz          = doc["tz"]          | tz;
+    wxProvider  = doc["wxprovider"]  | wxProvider;
+    kmaKey      = doc["kmakey"]      | kmaKey;
     celsius     = doc["celsius"]     | celsius;
     hour12      = doc["hour12"]      | hour12;
     mile        = doc["mile"]        | mile;
@@ -105,6 +109,7 @@ struct Config {
     if (!isnan(lat) && !isnan(lon)) { doc["lat5"] = lroundf(lat * 1e5f); doc["lon5"] = lroundf(lon * 1e5f); }
     doc["geoname"] = geoName; doc["geofor"] = geoFor;
     doc["tz"] = tz;
+    doc["wxprovider"] = wxProvider; doc["kmakey"] = kmaKey;
     doc["celsius"] = celsius;     doc["hour12"] = hour12;   doc["mile"] = mile;
     doc["theme"] = theme;         doc["themeInterval"] = themeInterval;
     doc["faces"] = faceMask;

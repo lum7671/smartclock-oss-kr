@@ -9,7 +9,6 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266HTTPClient.h>
-#include <ESP8266mDNS.h>
 #include <DNSServer.h>
 #include <EEPROM.h>
 #include <LittleFS.h>
@@ -24,9 +23,10 @@
 #include "weather.h"
 #include "faces.h"
 #include "integrations.h"
+#include "kr_font.h"
 
 
-#define FW_VERSION "1.3.2"   // see CHANGELOG.md
+#define FW_VERSION "1.3.2-kr.1"   // see CHANGELOG.md
 #include "build_info.h"   // FW_BUILD: commit, "+" if uncommitted changes, build time
 const char* firmwareVersion() { return FW_VERSION; }
 
@@ -157,7 +157,7 @@ bool requireAuth();          // sign-in guard, defined with the web API below
 bool requestAuthorized();
 bool wxRefresh = true;    // fetch at once: at boot, and when the city changes
 // Optional work waits for headroom instead of risking an allocation failure.
-constexpr uint32_t MDNS_MIN_HEAP = 28000, WEATHER_MIN_HEAP = 16000;
+constexpr uint32_t WEATHER_MIN_HEAP = 16000;
 uint32_t heapLow = UINT32_MAX;   // lowest free heap seen, for /status
 uint32_t faceHoldUntil = 0;   // keep a status screen (e.g. the IP) up until then
 bool brightnessDirty = false;  // settings changed: re-evaluate night dimming now
@@ -199,9 +199,7 @@ void displayBegin() {
 }
 
 void centerText(const String& s, int y, uint8_t font, uint16_t color) {
-  clockDisplay().setTextColor(color, TFT_BLACK);
-  clockDisplay().setTextDatum(MC_DATUM);
-  clockDisplay().drawString(s, TFT_W / 2, y, font);
+  uiDrawText(clockDisplay(), s.c_str(), TFT_W / 2, y, font, color, TFT_BLACK, MC_DATUM);
 }
 
 // ---------------------------- Faces and weather schedule --------------------
@@ -379,6 +377,7 @@ String configJson() {
   doc["mqttbase"] = cfg.mqttBase;   // the MQTT password and API key are never sent back
   doc["type"] = "smartclock-oss-settings"; doc["version"] = FW_VERSION;
   doc["color1"] = cfg.color1; doc["color2"] = cfg.color2; doc["color3"] = cfg.color3;
+  doc["wxprovider"] = cfg.wxProvider; doc["kmakeyset"] = cfg.kmaKey.length() > 0;
   // NOTE: stock leaked ssid/password/weatherkey here in cleartext. We deliberately
   // DO NOT expose secrets via /config. (See security notes in docs.) Weather comes
   // from Open-Meteo, so stock's "weatherkey" setting is not accepted.
@@ -423,6 +422,11 @@ String applySetting(const String& key, const String& val) {
   else if (key == "mqttuser")   { cfg.mqttUser = val; integrationsSettingsChanged(); }
   else if (key == "mqttpass")   { cfg.mqttPass = val; integrationsSettingsChanged(); }
   else if (key == "mqttbase")   { cfg.mqttBase = val; integrationsSettingsChanged(); }
+  else if (key == "wxprovider") {
+    if (val != "kma" && val != "openmeteo") return F("Invalid provider");
+    if (val != cfg.wxProvider) { cfg.wxProvider = val; wxRefresh = true; }
+  }
+  else if (key == "kmakey")     { cfg.kmaKey = val; cfg.kmaKey.trim(); wxRefresh = true; }
   else return F("Unknown Key");
   return "";
 }
@@ -810,10 +814,10 @@ void staConfigure(const String& ssid, const String& pass) {
 String staFailText() {
   switch (staFail) {
     case -1:                return "";
-    case WL_NO_SSID_AVAIL:  return F("network not found");
-    case WL_WRONG_PASSWORD: return F("wrong password");
-    case WL_CONNECT_FAILED: return F("connection refused");
-    default:                return F("no answer");
+    case WL_NO_SSID_AVAIL:  return F("네트워크 없음");
+    case WL_WRONG_PASSWORD: return F("비밀번호 오류");
+    case WL_CONNECT_FAILED: return F("연결 거부됨");
+    default:                return F("응답 없음");
   }
 }
 
@@ -839,32 +843,32 @@ void serviceSta() {
 
 void drawSetupScreen() {
   clockDisplay().fillScreen(TFT_BLACK);
-  centerText("Setup WiFi", 50, 4, TFT_WHITE);
-  centerText("Join WiFi:", 88, 2, TFT_WHITE);
+  centerText("WiFi 설정", 50, 4, TFT_WHITE);
+  centerText("WiFi 연결:", 88, 2, TFT_WHITE);
   centerText("Smart Weather Clock", 110, 2, TFT_CYAN);
-  centerText("Password:", 140, 2, TFT_WHITE);
+  centerText("비밀번호:", 140, 2, TFT_WHITE);
   centerText(devicePassword, 166, 4, TFT_YELLOW);
-  centerText("then open " + WiFi.softAPIP().toString(), 206, 2, TFT_WHITE);
+  centerText("접속: " + WiFi.softAPIP().toString(), 206, 2, TFT_WHITE);
   staFailShown = staFail;
-  if (staFail >= 0) centerText("Can't join: " + staFailText() + (staFailReason ? " (" + String(staFailReason) + ")" : String()), 228, 2, TFT_ORANGE);
+  if (staFail >= 0) centerText("실패: " + staFailText() + (staFailReason ? " (" + String(staFailReason) + ")" : String()), 228, 2, TFT_ORANGE);
 }
 
 void drawPasswordScreen() {
   clockDisplay().fillScreen(TFT_BLACK);
-  centerText("Clock password", 80, 4, TFT_WHITE);
+  centerText("시계 비밀번호", 80, 4, TFT_WHITE);
   centerText(devicePassword, 125, 4, TFT_YELLOW);
-  centerText("Settings page and setup WiFi", 170, 2, TFT_CYAN);
+  centerText("설정 페이지 및 AP 비밀번호", 170, 2, TFT_CYAN);
 }
 
 void drawRecoveryScreen() {
   clockDisplay().fillScreen(TFT_BLACK);
-  centerText("Recovery", 60, 4, TFT_ORANGE);
-  centerText("Join WiFi:", 105, 2, TFT_WHITE);
+  centerText("복구 모드", 60, 4, TFT_ORANGE);
+  centerText("WiFi 연결:", 105, 2, TFT_WHITE);
   centerText("Smart Weather Clock", 130, 2, TFT_CYAN);
   centerText(WiFi.softAPIP().toString(), 160, 4, TFT_YELLOW);
-  centerText("Password: " + devicePassword, 190, 2, TFT_WHITE);
+  centerText("비밀번호: " + devicePassword, 190, 2, TFT_WHITE);
   if (WiFi.status() == WL_CONNECTED) centerText(WiFi.localIP().toString(), 210, 2, TFT_GREEN);
-  if (storageMountFailed) centerText("Storage not mounted", 228, 2, TFT_RED);
+  if (storageMountFailed) centerText("저장소 마운트 실패", 228, 2, TFT_RED);
 }
 
 void startOptionalServices() {
@@ -903,7 +907,7 @@ void handleStatus() {
   if (!linked && staFail >= 0) { doc["wifiError"] = staFailText(); doc["wifiCode"] = staFailReason; }
   if (linked) { doc["ip"] = WiFi.localIP().toString(); doc["rssi"] = WiFi.RSSI(); }
   doc["apIp"] = WiFi.softAPIP().toString();
-  doc["mdns"] = deviceHost() + ".local";
+  doc["mdns"] = deviceHost();
   time_t now = time(nullptr);
   if (now > 1600000000) {            // only once NTP has set the clock
     struct tm t; localtime_r(&now, &t);
@@ -959,24 +963,6 @@ void recoveryLoop() {
   delay(1);
 }
 
-// mDNS waits for the station link and 28 KB of free heap (its responder allocates
-// on start), then advertises the web UI with a few identifying TXT records.
-void serviceMdns() {
-  static bool started = false;
-  if (started) { MDNS.update(); return; }
-  if (WiFi.status() != WL_CONNECTED || millis() - bootStarted < 1500) return;
-  if (ESP.getFreeHeap() < MDNS_MIN_HEAP) return;
-  String host = deviceHost();
-  if (!MDNS.begin(host.c_str())) return;
-  MDNS.addService("http", "tcp", 80);
-  MDNS.addServiceTxt("http", "tcp", "model", "SmartClock-OSS");
-  MDNS.addServiceTxt("http", "tcp", "version", FW_VERSION);
-  MDNS.addServiceTxt("http", "tcp", "board", "SD Pro (GeekMagic-style)");
-  MDNS.addServiceTxt("http", "tcp", "api", "smartclock-oss");
-  MDNS.addServiceTxt("http", "tcp", "path", "/");
-  started = true;
-}
-
 // ---------------------------- setup / loop ----------------------------------
 void setup() {
   // No Serial.begin(): nothing is printed, and leaving it out drops the UART driver.
@@ -1008,7 +994,6 @@ void setup() {
 void loop() {
   dns.processNextRequest();
   server.handleClient();
-  serviceMdns();
   uint32_t heap = ESP.getFreeHeap();
   if (heap < heapLow) heapLow = heap;
   // OTA must be the only activity while staging; no settings writes or network work.
@@ -1037,7 +1022,7 @@ void loop() {
     applyTime();
     clockDisplay().fillScreen(TFT_BLACK);
     centerText(WiFi.localIP().toString(), 100, 4, TFT_YELLOW);
-    centerText(deviceHost() + ".local", 140, 2, TFT_CYAN);
+    centerText(deviceHost(), 140, 2, TFT_CYAN);
     faceHoldUntil = millis() + 3000;   // let the address be read
     faceInvalidate();
   } else if (WiFi.status() != WL_CONNECTED && mode == MODE_RUN) {

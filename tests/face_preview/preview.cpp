@@ -54,7 +54,7 @@ static void tick(struct tm& t) {
 
 static void setWeather(const char* icon, const char* main, const char* desc, float temp) {
   wx.valid = true; wx.temp = temp; wx.feels = temp - 1.6f; wx.tempMin = temp - 6; wx.tempMax = temp + 3;
-  wx.humidity = 64; wx.wind = 4.2f; wx.main = main; wx.desc = desc; wx.icon = icon; wx.cityName = "Sydney";
+  wx.humidity = 64; wx.wind = 4.2f; wx.main = main; wx.desc = desc; wx.icon = icon; wx.cityName = "서울";
   wx.version++;
 }
 static void setForecast(std::vector<const char*> icons) {
@@ -76,7 +76,7 @@ static void fresh(int face, const struct tm& t, const std::string& name) {
 int main(int argc, char** argv) {
   outDir = argc > 1 ? argv[1] : ".";
   const char* names[] = {"classic", "weather", "photo", "dial", "simple", "forecast", "flip"};
-  setWeather("03d", "Clouds", "scattered clouds", 21.4f);
+  setWeather("03d", "구름많음", "구름 많음", 21.4f);
   setForecast({"10d", "01d", "04d", "11d"});
 
   // 1. Every face at 9:54:26 pm.
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
     faceDraw(f, t, true);
     for (int s = 0; s < 150; ++s) {
       tick(t);
-      if (s == 40) setWeather("10d", "Rain", "light rain", 18.2f);
+      if (s == 40) setWeather("10d", "비", "약한 비", 18.2f);
       if (s == 41) setForecast({"10d", "01d", "04d", "11d"});
       faceDraw(f, t, true);
     }
@@ -103,18 +103,20 @@ int main(int argc, char** argv) {
     for (int i = 0; i < TFT_eSPI::W * TFT_eSPI::H; ++i) diff += inc[i] != clockDisplay().fb[i];
     printf("incremental %-9s %5d pixels differ from a full redraw\n", names[f], diff);
     if (diff) { failures++; save(std::string("incremental_") + names[f] + "_expected"); }
-    setWeather("03d", "Clouds", "scattered clouds", 21.4f);
+    setWeather("03d", "구름많음", "구름 많음", 21.4f);
   }
 
   // 3. Variants: other icons, units and formats.
-  setWeather("01n", "Clear", "clear sky", 14.0f);
+  setWeather("01n", "맑음", "맑음", 14.0f);
   fresh(FACE_WEATHER, at(21, 54, 26), "variant_weather_clear_night");
-  setWeather("11d", "Thunderstorm", "thunderstorm with heavy rain", -3.0f);
+  setWeather("11d", "뇌우", "천둥번개", -3.0f);
   fresh(FACE_WEATHER, at(21, 54, 26), "variant_weather_storm_negative");
+  setForecast({"02d", "09d", "13d"});
+  fresh(FACE_FORECAST, at(21, 54, 26), "variant_forecast_kma_3day");
   setForecast({"02d", "09d", "13d", "50d"});
   fresh(FACE_FORECAST, at(21, 54, 26), "variant_forecast_icons");
   cfg.hour12 = false; cfg.celsius = false;
-  setWeather("02d", "Clouds", "few clouds", 21.4f);
+  setWeather("02d", "구름", "구름 조금", 21.4f);
   fresh(FACE_CLASSIC, at(9, 5, 7), "variant_classic_24h_fahrenheit");
   fresh(FACE_FLIP, at(9, 5, 7), "variant_flip_24h");
   fresh(FACE_DIAL, at(3, 40, 15), "variant_dial_340");
@@ -142,16 +144,16 @@ int main(int argc, char** argv) {
     {"type":"text","x":180,"y":205,"text":"{temp} {unit}","font":4,"color":"#4cd9a0","align":"mc","bg":"#000000","pad":90}]})");
   writeFace("power", R"({"bg":"#101820","items":[
     {"type":"rect","x":10,"y":10,"w":220,"h":220,"r":18,"color":"#1c2733"},
-    {"type":"text","x":120,"y":40,"text":"Solar now","font":4,"color":"#9aa0a6","align":"mc"},
+    {"type":"text","x":120,"y":40,"text":"실내 태양광","font":4,"color":"#9aa0a6","align":"mc"},
     {"type":"text","x":120,"y":100,"text":"{solar}","font":6,"color":"#ffd60a","align":"mc","bg":"#1c2733","pad":200},
-    {"type":"text","x":120,"y":140,"text":"kW of {cap} kW","font":2,"color":"#9aa0a6","align":"mc","bg":"#1c2733","pad":200},
+    {"type":"text","x":120,"y":140,"text":"kW / {cap} kW","font":2,"color":"#9aa0a6","align":"mc","bg":"#1c2733","pad":200},
     {"type":"bar","x":30,"y":170,"w":180,"h":14,"value":"{pct}","max":100,"color":"#30d158","track":"#2c3a48"},
     {"type":"line","x":30,"y":200,"x2":210,"y2":200,"w":2,"color":"#2c3a48"},
-    {"type":"text","x":120,"y":215,"text":"{time}  {hh}:{mm}:{ss}","font":2,"color":"#ffffff","align":"mc","bg":"#1c2733","pad":200},
+    {"type":"text","x":120,"y":215,"text":"{time}  {city}","font":2,"color":"#ffffff","align":"mc","bg":"#1c2733","pad":200},
     {"type":"circle","x":36,"y":40,"r":6,"color":"#30d158"}]})");
   cfg.facesApi = true;
   previewVars = {{"solar", "3.4"}, {"cap", "6.6"}, {"pct", "52"}};
-  setWeather("03d", "Clouds", "scattered clouds", 21.4f);
+  setWeather("03d", "구름많음", "구름 많음", 21.4f);
   for (const char* name : {"example", "power"}) {
     cfg.customFace = name;
     fresh(FACE_CUSTOM, at(21, 54, 26), std::string("custom_") + name);
@@ -160,7 +162,7 @@ int main(int argc, char** argv) {
     for (int s = 0; s < 150; ++s) {
       tick(t);
       if (s == 30) previewVars = {{"solar", "4.1"}, {"cap", "6.6"}, {"pct", "62"}};
-      if (s == 40) setWeather("10d", "Rain", "light rain", 18.2f);
+      if (s == 40) setWeather("10d", "비", "약한 비", 18.2f);
       faceDraw(FACE_CUSTOM, t, true);
     }
     std::vector<uint16_t> inc(clockDisplay().fb, clockDisplay().fb + TFT_eSPI::W * TFT_eSPI::H);
@@ -169,7 +171,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < TFT_eSPI::W * TFT_eSPI::H; ++i) diff += inc[i] != clockDisplay().fb[i];
     printf("incremental custom:%-7s %5d pixels differ from a full redraw\n", name, diff);
     if (diff) failures++;
-    setWeather("03d", "Clouds", "scattered clouds", 21.4f);
+    setWeather("03d", "구름많음", "구름 많음", 21.4f);
   }
   cfg.customFace = "missing";
   fresh(FACE_CUSTOM, at(21, 54, 26), "custom_missing");
@@ -179,7 +181,7 @@ int main(int argc, char** argv) {
   wx = Weather(); fc = Forecast();
   fresh(FACE_CLASSIC, at(21, 54, 26), "empty_classic");
   fresh(FACE_WEATHER, at(21, 54, 26), "empty_weather_waiting");
-  wx.error = "City not found";
+  wx.error = "도시를 찾을 수 없음";
   fresh(FACE_FORECAST, at(21, 54, 26), "empty_forecast_bad_city");
   wx.error = "";
   #ifdef _WIN32

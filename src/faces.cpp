@@ -10,6 +10,7 @@
 #include "config.h"
 #include "weather.h"
 #include "integrations.h"
+#include "kr_font.h"
 #include <ArduinoJson.h>
 
 TFT_eSPI& clockDisplay();   // main.cpp
@@ -22,11 +23,15 @@ constexpr uint16_t BG = 0x0000, PANEL = 0x18E3, PANEL_HI = 0x2945, DIM = 0x528A,
                    MUTED = 0x9D14, WHITE = 0xFFFF, CLOUD = 0xE75D, CLOUD_DARK = 0xA536,
                    RAIN = 0x5D9F, SUN = 0xFD84, BOLT = 0xFEA1, MOON = 0xF738;
 
-const char* const DAY_LONG[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-const char* const DAY_SHORT[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
-const char* const MONTH_LONG[] = {"January", "February", "March", "April", "May", "June", "July",
-                                  "August", "September", "October", "November", "December"};
-const char* const MONTH_SHORT[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+const char* const DAY_LONG[] = {"일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"};
+const char* const DAY_SHORT[] = {"일", "월", "화", "수", "목", "금", "토"};
+const char* const MONTH_KR[] = {"1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"};
+
+void trimUtf8End(String& s) {
+  if (s.isEmpty()) return;
+  while (s.length() > 1 && (((uint8_t)s[s.length() - 1]) & 0xC0) == 0x80) s.remove(s.length() - 1);
+  s.remove(s.length() - 1);
+}
 
 int drawnFace = -1;      // -2 = "setting the time" screen
 bool dirty = true;
@@ -34,19 +39,11 @@ int photosCached = -1;   // -1 = recount
 
 // ---- Text and number helpers --------------------------------------------------
 void text(const char* s, int x, int y, uint8_t font, uint16_t fg, uint16_t bg, uint8_t datum, int pad = 0) {
-  TFT_eSPI& d = D();
-  d.setTextColor(fg, bg);
-  d.setTextDatum(datum);
-  d.setTextPadding(pad);
-  d.drawString(s, x, y, font);
-  d.setTextPadding(0);
+  uiDrawText(D(), s, x, y, font, fg, bg, datum, pad, false);
 }
 
 void textClear(const char* s, int x, int y, uint8_t font, uint16_t fg, uint8_t datum) {   // transparent
-  TFT_eSPI& d = D();
-  d.setTextColor(fg);
-  d.setTextDatum(datum);
-  d.drawString(s, x, y, font);
+  uiDrawText(D(), s, x, y, font, fg, fg, datum, 0, true);
 }
 
 int displayTemp(float c) { return lroundf(cfg.celsius ? c : c * 9 / 5 + 32); }
@@ -101,7 +98,7 @@ void smallTime(char* out, size_t n, const struct tm& t) {
   snprintf(out, n, cfg.hour12 ? "%d:%02d" : "%02d:%02d", clockHour(t), t.tm_min);
 }
 
-const char* ampm(const struct tm& t) { return cfg.hour12 ? (t.tm_hour < 12 ? "AM" : "PM") : ""; }
+const char* ampm(const struct tm& t) { return cfg.hour12 ? (t.tm_hour < 12 ? "오전" : "오후") : ""; }
 
 // ---- Weather icons, drawn from primitives at any size ----------------------------
 // Anti-aliased shapes blend their edges into a single background colour, so where
@@ -186,11 +183,11 @@ void placeholder(int iconY, const char* title, const char* line1, const char* li
 
 // What to say while there is no data: the last error, or waiting.
 void weatherPlaceholder(const char* title) {
-  if (wx.error == "City not found" || wx.error == "Set a city") {
-    placeholder(92, title, wx.error.c_str(), "Check the city in settings");
+  if (wx.error == "도시를 찾을 수 없음" || wx.error == "도시를 입력하세요") {
+    placeholder(92, title, wx.error.c_str(), "설정에서 도시를 확인하세요");
     return;
   }
-  placeholder(92, title, wx.error.length() ? wx.error.c_str() : "Waiting for the first update", nullptr);
+  placeholder(92, title, wx.error.length() ? wx.error.c_str() : "첫 업데이트 대기 중", nullptr);
 }
 
 // ---- Setting the time -----------------------------------------------------------
@@ -200,8 +197,8 @@ void syncScreen() {
   D().drawWedgeLine(120, 88, 120, 66, 3, 2, WHITE, PANEL_HI);
   D().drawWedgeLine(120, 88, 136, 98, 3, 2, cfg.color1, PANEL_HI);
   D().fillSmoothCircle(120, 88, 4, WHITE, PANEL_HI);
-  text("Setting the time", 120, 150, 4, WHITE, BG, MC_DATUM);
-  text("Waiting for a time server", 120, 178, 2, MUTED, BG, MC_DATUM);
+  text("시간 동기화 중", 120, 150, 4, WHITE, BG, MC_DATUM);
+  text("시간 서버 대기 중", 120, 178, 2, MUTED, BG, MC_DATUM);
 }
 
 // ---- 0 Classic: date, big time, seconds bar, weather line ------------------------
@@ -212,9 +209,8 @@ void classic(const struct tm& t, bool force) {
   const int barX = 30, barY = 166, barW = cfg.hour12 ? 150 : 180, barH = 4;
   if (t.tm_yday != day) {
     char date[24];
-    snprintf(date, sizeof(date), "%d %s", t.tm_mday, MONTH_LONG[t.tm_mon]);
-    String wd = DAY_LONG[t.tm_wday]; wd.toUpperCase();
-    text(wd.c_str(), 120, 28, 2, cfg.color2, BG, MC_DATUM, 200);
+    snprintf(date, sizeof(date), "%d월 %d일", t.tm_mon + 1, t.tm_mday);
+    text(DAY_LONG[t.tm_wday], 120, 28, 2, cfg.color2, BG, MC_DATUM, 200);
     text(date, 120, 52, 4, WHITE, BG, MC_DATUM, 230);
     day = t.tm_yday;
   }
@@ -233,7 +229,7 @@ void classic(const struct tm& t, bool force) {
     D().fillRect(0, 184, 240, 56, BG);
     if (wx.valid) {
       char tb[8]; snprintf(tb, sizeof(tb), "%d", displayTemp(wx.temp));
-      int tw = D().textWidth(tb, 4) + 12, mw = D().textWidth(wx.main, 2);
+      int tw = D().textWidth(tb, 4) + 12, mw = uiTextWidth(D(), wx.main.c_str(), 2);
       int x = 120 - (36 + 8 + tw + 8 + mw) / 2;
       weatherIcon(x + 18, 206, 36, wx.icon, BG);
       temp(x + 44 + tw / 2, 207, displayTemp(wx.temp), 4, cfg.color3, BG);
@@ -273,8 +269,8 @@ void dial(const struct tm& t, bool force) {
     dialHand(pH, 56, 0, 4.6f, 3.1f, BG);
   }
   // Complications are redrawn every second because the hands sweep across them.
-  char date[12]; snprintf(date, sizeof(date), "%s %d", DAY_SHORT[t.tm_wday], t.tm_mday);
-  text(date, 120, 170, 2, MUTED, BG, MC_DATUM, 70);
+  char date[16]; snprintf(date, sizeof(date), "%d/%d(%s)", t.tm_mon + 1, t.tm_mday, DAY_SHORT[t.tm_wday]);
+  text(date, 120, 170, 2, MUTED, BG, MC_DATUM, 84);
   if (wx.valid) temp(120, 72, displayTemp(wx.temp), 4, cfg.color3, BG);
   dialHand(aH, 56, 0, 4.0f, 2.5f, WHITE);
   dialHand(aM, 84, 0, 3.0f, 1.5f, WHITE);
@@ -291,7 +287,7 @@ void weather(const struct tm& t, bool force) {
   if (force) { min = -1; wxv = ~0u; }
   if (t.tm_min != min) {
     char tb[8]; smallTime(tb, sizeof(tb), t);
-    char db[16]; snprintf(db, sizeof(db), "%s %d %s", DAY_SHORT[t.tm_wday], t.tm_mday, MONTH_SHORT[t.tm_mon]);
+    char db[20]; snprintf(db, sizeof(db), "%d/%d(%s)", t.tm_mon + 1, t.tm_mday, DAY_SHORT[t.tm_wday]);
     text(tb, 16, 24, 4, WHITE, BG, ML_DATUM, 90);
     text(db, 224, 24, 2, MUTED, BG, MR_DATUM, 110);
     min = t.tm_min;
@@ -301,7 +297,7 @@ void weather(const struct tm& t, bool force) {
   D().fillRect(0, 44, 240, 196, BG);
   if (!wx.valid) {
     cloud(120, 92, 84, DIM, BG);
-    weatherPlaceholder("No weather yet");
+    weatherPlaceholder("날씨 정보 없음");
     return;
   }
   weatherIcon(64, 104, 100, wx.icon, BG);
@@ -310,11 +306,11 @@ void weather(const struct tm& t, bool force) {
   text(tb, 126, 96, 6, WHITE, BG, ML_DATUM);
   ring(126 + w + 8, 80, 6, WHITE, BG);
   text(cfg.celsius ? "C" : "F", 126 + w + 18, 80, 2, MUTED, BG, ML_DATUM);
-  char hl[24]; snprintf(hl, sizeof(hl), "H %d   L %d", displayTemp(wx.tempMax), displayTemp(wx.tempMin));
-  text(hl, 128, 132, 2, MUTED, BG, ML_DATUM);
-  String desc = wx.desc; if (desc.length()) desc.setCharAt(0, toupper(desc[0]));
-  text(desc.c_str(), 120, 170, D().textWidth(desc, 4) <= 228 ? 4 : 2, cfg.color2, BG, MC_DATUM);
-  const char* labels[] = {"FEELS", "HUMIDITY", "WIND"};
+  char hl[32]; snprintf(hl, sizeof(hl), "최고%d  최저%d", displayTemp(wx.tempMax), displayTemp(wx.tempMin));
+  text(hl, 124, 132, 2, MUTED, BG, ML_DATUM);
+  String desc = wx.desc; if (desc.length() && (uint8_t)desc[0] < 0x80) desc.setCharAt(0, toupper(desc[0]));
+  text(desc.c_str(), 120, 170, uiTextWidth(D(), desc.c_str(), 4) <= 228 ? 4 : 2, cfg.color2, BG, MC_DATUM);
+  const char* labels[] = {"체감", "습도", "풍속"};
   for (int i = 0; i < 3; ++i) text(labels[i], 42 + i * 78, 198, 2, MUTED, BG, MC_DATUM);
   temp(42, 222, displayTemp(wx.feels), 4, WHITE, BG);
   char hu[8]; snprintf(hu, sizeof(hu), "%d%%", wx.humidity);
@@ -333,7 +329,7 @@ void forecast(const struct tm& t, bool force) {
   if (force) { min = -1; fcv = ~0u; }
   if (t.tm_min != min) {
     String city = wx.cityName.length() ? wx.cityName : cfg.city;
-    while (city.length() > 3 && D().textWidth(city, 4) > 150) city.remove(city.length() - 1);
+    while (city.length() > 3 && uiTextWidth(D(), city.c_str(), 4) > 150) trimUtf8End(city);
     char tb[8]; smallTime(tb, sizeof(tb), t);
     text(city.c_str(), 12, 24, 4, WHITE, BG, ML_DATUM, 150);
     text(tb, 228, 24, 4, MUTED, BG, MR_DATUM, 70);
@@ -344,15 +340,17 @@ void forecast(const struct tm& t, bool force) {
   D().fillRect(0, 44, 240, 196, BG);
   if (!fc.valid) {
     cloud(120, 92, 84, DIM, BG);
-    weatherPlaceholder("No forecast yet");
+    weatherPlaceholder("예보 정보 없음");
     return;
   }
-  for (int i = 0; i < FORECAST_DAYS; ++i) {
-    int x = 6 + i * 58, cx = x + 27;
-    D().fillSmoothRoundRect(x, 50, 54, 182, 12, PANEL, BG);
+  int cols = fc.count <= 3 ? 3 : FORECAST_DAYS;
+  int cardW = cols == 3 ? 72 : 54, step = cols == 3 ? 76 : 58, x0 = cols == 3 ? 8 : 6;
+  for (int i = 0; i < cols; ++i) {
+    int x = x0 + i * step, cx = x + cardW / 2;
+    D().fillSmoothRoundRect(x, 50, cardW, 182, 12, PANEL, BG);
     if (i >= fc.count) continue;
     const ForecastDay& d = fc.days[i];
-    text(d.today ? "TODAY" : DAY_SHORT[d.wday], cx, 70, 2, d.today ? cfg.color2 : MUTED, PANEL, MC_DATUM);
+    text(d.today ? "오늘" : DAY_SHORT[d.wday], cx, 70, 2, d.today ? cfg.color2 : MUTED, PANEL, MC_DATUM);
     weatherIcon(cx, 110, 44, dayIcon(d.icon), PANEL);
     temp(cx, 152, displayTemp(d.hi), 4, WHITE, PANEL);
     temp(cx, 178, displayTemp(d.lo), 2, MUTED, PANEL);
@@ -409,9 +407,9 @@ void flip(const struct tm& t, bool force) {
   if (strcmp(h, ph)) { if (force || !ph[0]) flipCard(4, h, tag); else flipAnimate(4, h, tag); strcpy(ph, h); }
   if (strcmp(m, pm)) { if (force || !pm[0]) flipCard(122, m, nullptr); else flipAnimate(122, m, nullptr); strcpy(pm, m); }
   if (t.tm_yday != day) {
-    char db[28];
-    snprintf(db, sizeof(db), "%s %d %s", DAY_LONG[t.tm_wday], t.tm_mday, MONTH_LONG[t.tm_mon]);
-    if (D().textWidth(db, 4) > 228) snprintf(db, sizeof(db), "%.3s %d %s", DAY_LONG[t.tm_wday], t.tm_mday, MONTH_SHORT[t.tm_mon]);
+    char db[32];
+    snprintf(db, sizeof(db), "%d월 %d일 %s", t.tm_mon + 1, t.tm_mday, DAY_LONG[t.tm_wday]);
+    if (uiTextWidth(D(), db, 4) > 228) snprintf(db, sizeof(db), "%d/%d(%s)", t.tm_mon + 1, t.tm_mday, DAY_SHORT[t.tm_wday]);
     text(db, 120, 194, 4, cfg.color2, BG, MC_DATUM, 236);
     day = t.tm_yday;
   }
@@ -432,11 +430,10 @@ void simple(const struct tm& t, bool force) {
   if (t.tm_min != min) { bigTime(120, 104, t, WHITE, BG); min = t.tm_min; }
   if (t.tm_sec != sec) { colon(bigTimeColonX(120, t), 104, t.tm_sec % 2 ? DIM : WHITE, BG); sec = t.tm_sec; }
   if (t.tm_yday != day) {
-    char db[32];
-    snprintf(db, sizeof(db), "%s  %d %s", DAY_LONG[t.tm_wday], t.tm_mday, MONTH_LONG[t.tm_mon]);
-    String s = db; s.toUpperCase();
-    text(s.c_str(), 120, 168, 2, MUTED, BG, MC_DATUM, 236);
-    text(ampm(t), 120, 190, 2, cfg.color1, BG, MC_DATUM, 40);
+    char db[36];
+    snprintf(db, sizeof(db), "%d월 %d일 %s", t.tm_mon + 1, t.tm_mday, DAY_LONG[t.tm_wday]);
+    text(db, 120, 168, 2, MUTED, BG, MC_DATUM, 236);
+    text(ampm(t), 120, 190, 2, cfg.color1, BG, MC_DATUM, 48);
     day = t.tm_yday;
   }
 }
@@ -519,7 +516,7 @@ void photo(const struct tm& t, bool force) {
       D().fillSmoothRoundRect(84, 62, 72, 58, 10, PANEL_HI, BG);
       D().fillSmoothCircle(104, 82, 7, MUTED, PANEL_HI);
       D().fillTriangle(92, 112, 116, 88, 140, 112, DIM);
-      placeholder(92, "No photos yet", "Upload photos in the", "clock's settings");
+      placeholder(92, "사진 없음", "설정 페이지에서", "사진을 올려주세요");
       return;
     }
     int next = (index + 1) % count;
@@ -530,7 +527,7 @@ void photo(const struct tm& t, bool force) {
       min = -1;   // the photo covers the time pill; draw it again
       if (!drawJpeg(photoAt(index))) {
         D().fillScreen(BG);
-        placeholder(92, "Photo unreadable", "Use a baseline JPEG", nullptr);
+        placeholder(92, "사진 읽기 실패", "표준 JPEG를 사용하세요", nullptr);
       }
     }
   }
@@ -593,10 +590,10 @@ String fieldValue(const String& key, const struct tm& t) {
   if (key == "day") return num(t.tm_mday);
   if (key == "dow") return DAY_LONG[t.tm_wday];
   if (key == "dow3") return DAY_SHORT[t.tm_wday];
-  if (key == "month") return MONTH_LONG[t.tm_mon];
-  if (key == "mon3") return MONTH_SHORT[t.tm_mon];
+  if (key == "month") return MONTH_KR[t.tm_mon];
+  if (key == "mon3") return MONTH_KR[t.tm_mon];
   if (key == "year") return num(t.tm_year + 1900);
-  if (key == "date") { snprintf(b, sizeof(b), "%d %s", t.tm_mday, MONTH_LONG[t.tm_mon]); return b; }
+  if (key == "date") { snprintf(b, sizeof(b), "%d월 %d일", t.tm_mon + 1, t.tm_mday); return b; }
   if (key == "unit") return cfg.celsius ? "C" : "F";
   if (key == "wunit") return cfg.mile ? "mph" : "km/h";
   bool w = wx.valid;
@@ -720,7 +717,7 @@ void custom(const struct tm& t, bool force) {
     force = true;
   }
   if (!customLoaded) {
-    if (force) { D().fillScreen(BG); placeholder(92, "Face not found", customName.c_str(), nullptr); }
+    if (force) { D().fillScreen(BG); placeholder(92, "페이스 없음", customName.c_str(), nullptr); }
     return;
   }
   if (!force && millis() - customEvalAt < 250) return;   // placeholders change at most each second

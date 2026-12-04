@@ -34,7 +34,7 @@ config = re.sub(r"\n  bool load\(\) \{.*?\n  \}\n", "\n", config, flags=re.S)
 config = re.sub(r"\n  bool save\(\) \{.*?\n  \}\n", "\n", config, flags=re.S)
 config = config.replace("#include <ArduinoJson.h>\n", "").replace("#include <LittleFS.h>\n", "")
 (build / "config.h").write_text(config, encoding="utf-8")
-for name in ("faces.cpp", "faces.h", "weather.h", "integrations.h"):
+for name in ("faces.cpp", "faces.h", "weather.h", "integrations.h", "kr_font.h", "kr_font.cpp", "kr_font_data.h"):
     shutil.copy(root / "src" / name, build / name)
 # tjpgd.h hand-rolls stdint types under _WIN32; Zig's headers already define them.
 header = (tjpg / "tjpgd.h").read_text(encoding="utf-8").replace("#if defined(_WIN32)", "#if 0")
@@ -60,7 +60,7 @@ obj = build / "tjpgd.o"
 subprocess.run([zig, "cc", "-c", "-O2", f"-I{tjpg}", str(tjpg / "tjpgd.c"), "-o", str(obj)], check=True, env=env)
 exe = build / "preview.exe"
 subprocess.run([zig, "c++", "-std=c++17", "-O2", "-Wall", "-Wno-nullability-completeness", *inc, str(here / "preview.cpp"), str(build / "faces.cpp"),
-                str(here / "mock" / "TFT_eSPI.cpp"), str(obj), "-o", str(exe)], check=True, env=env)
+                str(build / "kr_font.cpp"), str(here / "mock" / "TFT_eSPI.cpp"), str(obj), "-o", str(exe)], check=True, env=env)
 # FACE_PREVIEW_PHOTOS=<dir> renders your own JPEGs (e.g. ones the settings page produced).
 photo_dir = os.environ.get("FACE_PREVIEW_PHOTOS") or str(photos)
 result = subprocess.run([str(exe), str(out)], env=dict(env, PHOTO_DIR=photo_dir))

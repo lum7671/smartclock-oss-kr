@@ -1,5 +1,7 @@
 #include "weather.h"
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <ESP8266WiFi.h>
 #include <ESP8266HTTPClient.h>
 #include <ArduinoJson.h>
@@ -19,32 +21,51 @@ static String urlEncode(const String& s) {
   return out;
 }
 
-// GET a JSON document over plain HTTP. HTTP/1.0 keeps the body un-chunked so
-// ArduinoJson can parse the raw stream; the filter keeps only the fields we use.
-static bool httpJson(const String& url, JsonDocument& doc, JsonDocument* filter = nullptr) {
-  if (WiFi.status() != WL_CONNECTED) { wx.error = F("Not connected"); return false; }
-  WiFiClient client; HTTPClient http;
+// Parse a decimal float using integer arithmetic (float parsing libc functions are dropped from link).
+static float parseDec(const char* s) {
+  while (*s == ' ' || *s == '\t') ++s;
+  bool neg = (*s == '-');
+  if (neg || *s == '+') ++s;
+  long ip = 0, fp = 0, div = 1;
+  while (*s >= '0' && *s <= '9') ip = ip * 10 + (*s++ - '0');
+  if (*s == '.') {
+    ++s;
+    for (int i = 0; i < 4 && *s >= '0' && *s <= '9'; ++i) {
+      fp = fp * 10 + (*s++ - '0');
+      div *= 10;
+    }
+  }
+  float v = (float)ip + (float)fp / (float)div;
+  return neg ? -v : v;
+}
+
+static bool httpGet(WiFiClient& client, HTTPClient& http, const String& url) {
+  if (WiFi.status() != WL_CONNECTED) { wx.error = F("WiFi 미연결"); return false; }
   http.useHTTP10(true);
-  http.setTimeout(10000);   // api.open-meteo.com takes ~1.2 s from Australia
-  if (!http.begin(client, url)) { wx.error = F("Bad request"); return false; }
+  http.setTimeout(10000);
+  if (!http.begin(client, url)) { wx.error = F("잘못된 요청"); return false; }
   int code = http.GET();
   if (code != 200) {
     http.end();
-    if (code == 404) wx.error = F("City not found");
-    else if (code < 0) wx.error = String(F("Weather service unreachable (")) + code + ")";
-    else wx.error = String(F("Weather service error ")) + code;
+    if (code == 404) wx.error = F("도시를 찾을 수 없음");
+    else if (code < 0) wx.error = String(F("날씨 서버 연결 실패 (")) + code + ")";
+    else wx.error = String(F("날씨 서버 오류 ")) + code;
     return false;
   }
-  DeserializationError e = filter ? deserializeJson(doc, http.getStream(), DeserializationOption::Filter(*filter))
-                                  : deserializeJson(doc, http.getStream());
-  http.end();
-  if (e) { wx.error = F("Unreadable weather data"); return false; }
   return true;
 }
 
-// ---- Open-Meteo: no key; one request gives current conditions + 4 days ----------
-// WMO weather code -> OpenWeatherMap icon code and wording. Written as a switch
-// with F() strings: on the ESP8266 a table of literals would sit in RAM.
+static bool httpJson(const String& url, JsonDocument& doc, JsonDocument* filter = nullptr) {
+  WiFiClient client; HTTPClient http;
+  if (!httpGet(client, http, url)) return false;
+  DeserializationError e = filter ? deserializeJson(doc, http.getStream(), DeserializationOption::Filter(*filter))
+                                  : deserializeJson(doc, http.getStream());
+  http.end();
+  if (e) { wx.error = F("날씨 데이터 오류"); return false; }
+  return true;
+}
+
+// ---- WMO / KMA icon & Korean text helpers ------------------------------------
 static const char* wmoIcon(int code) {
   if (code == 0) return "01";
   if (code == 1) return "02";
@@ -54,66 +75,42 @@ static const char* wmoIcon(int code) {
   if (code >= 61 && code <= 65) return "10";
   if (code == 66 || code == 67 || (code >= 71 && code <= 77) || code == 85 || code == 86) return "13";
   if (code >= 95) return "11";
-  return "04";   // 3 = overcast, and anything unknown
+  return "04";
 }
 
 static void wmoText(int code, String& main, String& desc) {
   switch (code) {
-    case 0:  main = F("Clear"); desc = F("clear sky"); break;
-    case 1:  main = F("Clear"); desc = F("mainly clear"); break;
-    case 2:  main = F("Clouds"); desc = F("partly cloudy"); break;
-    case 45: main = F("Fog"); desc = F("fog"); break;
-    case 48: main = F("Fog"); desc = F("freezing fog"); break;
-    case 51: main = F("Drizzle"); desc = F("light drizzle"); break;
-    case 53: main = F("Drizzle"); desc = F("drizzle"); break;
-    case 55: main = F("Drizzle"); desc = F("heavy drizzle"); break;
-    case 56: case 57: main = F("Drizzle"); desc = F("freezing drizzle"); break;
-    case 61: main = F("Rain"); desc = F("light rain"); break;
-    case 63: main = F("Rain"); desc = F("rain"); break;
-    case 65: main = F("Rain"); desc = F("heavy rain"); break;
-    case 66: case 67: main = F("Rain"); desc = F("freezing rain"); break;
-    case 71: main = F("Snow"); desc = F("light snow"); break;
-    case 73: main = F("Snow"); desc = F("snow"); break;
-    case 75: main = F("Snow"); desc = F("heavy snow"); break;
-    case 77: main = F("Snow"); desc = F("snow grains"); break;
-    case 80: main = F("Rain"); desc = F("light showers"); break;
-    case 81: main = F("Rain"); desc = F("showers"); break;
-    case 82: main = F("Rain"); desc = F("heavy showers"); break;
-    case 85: main = F("Snow"); desc = F("snow showers"); break;
-    case 86: main = F("Snow"); desc = F("heavy snow showers"); break;
-    case 95: main = F("Thunderstorm"); desc = F("thunderstorm"); break;
-    case 96: case 99: main = F("Thunderstorm"); desc = F("thunderstorm with hail"); break;
-    default: main = F("Clouds"); desc = F("overcast"); break;
+    case 0:  main = F("맑음"); desc = F("맑음"); break;
+    case 1:  main = F("맑음"); desc = F("대체로 맑음"); break;
+    case 2:  main = F("구름"); desc = F("구름 조금"); break;
+    case 45: case 48: main = F("안개"); desc = F("안개"); break;
+    case 51: case 53: case 55: case 56: case 57: main = F("이슬비"); desc = F("이슬비"); break;
+    case 61: main = F("비"); desc = F("약한 비"); break;
+    case 63: main = F("비"); desc = F("비"); break;
+    case 65: main = F("비"); desc = F("강한 비"); break;
+    case 66: case 67: main = F("눈비"); desc = F("진눈깨비"); break;
+    case 71: case 73: case 75: case 77: case 85: case 86: main = F("눈"); desc = F("눈"); break;
+    case 80: case 81: case 82: main = F("소나기"); desc = F("소나기"); break;
+    case 95: case 96: case 99: main = F("뇌우"); desc = F("천둥번개"); break;
+    default: main = F("흐림"); desc = F("흐림"); break;
   }
 }
 
-// "Sydney" or "Sydney, AU" (an ISO country code narrows the search).
-static bool geocode() {
-  String name = cfg.city, cc;
-  name.trim();
-  int comma = name.lastIndexOf(',');
-  if (comma > 0) { cc = name.substring(comma + 1); cc.trim(); cc.toUpperCase(); name = name.substring(0, comma); name.trim(); }
-  if (name.length() < 2) { wx.error = F("Set a city"); return false; }
-  String url = "http://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + urlEncode(name);
-  if (cc.length() == 2) url += "&countryCode=" + cc;
-  JsonDocument filter;   // results also carry long postcode lists
-  JsonObject r = filter["results"].add<JsonObject>();
-  r["name"] = true; r["latitude"] = true; r["longitude"] = true; r["country_code"] = true; r["admin1"] = true;
-  JsonDocument doc;
-  if (!httpJson(url, doc, &filter)) return false;
-  JsonObject hit = doc["results"][0];
-  if (hit.isNull()) { wx.error = F("City not found"); return false; }
-  cfg.lat = hit["latitude"] | NAN;
-  cfg.lon = hit["longitude"] | NAN;
-  String label = (const char*)(hit["name"] | "");
-  const char* region = hit["admin1"] | "";
-  if (*region && label != region) label += String(", ") + region;
-  const char* country = hit["country_code"] | "";
-  if (*country) label += String(", ") + country;
-  cfg.geoName = label;
-  cfg.geoFor = cfg.city;
-  cfg.save();   // once per city change, not per fetch
-  return !isnan(cfg.lat) && !isnan(cfg.lon);
+static void kmaSkyPty(int sky, int pty, bool day, String& icon, String& main, String& desc) {
+  const char* ic = "04";
+  switch (pty) {
+    case 1: ic = "10"; main = F("비"); desc = F("비"); break;
+    case 2: case 6: ic = "13"; main = F("비/눈"); desc = F("비 또는 눈"); break;
+    case 3: case 7: ic = "13"; main = F("눈"); desc = F("눈"); break;
+    case 4: ic = "09"; main = F("소나기"); desc = F("소나기"); break;
+    case 5: ic = "09"; main = F("빗방울"); desc = F("빗방울"); break;
+    default:
+      if (sky == 1)      { ic = "01"; main = F("맑음"); desc = F("맑음"); }
+      else if (sky == 3) { ic = "03"; main = F("구름많음"); desc = F("구름 많음"); }
+      else               { ic = "04"; main = F("흐림"); desc = F("흐림"); }
+      break;
+  }
+  icon = String(ic) + (day ? "d" : "n");
 }
 
 static int weekdayOf(const char* d) {   // "2026-10-05" -> 0 = Sunday (Sakamoto)
@@ -125,7 +122,6 @@ static int weekdayOf(const char* d) {   // "2026-10-05" -> 0 = Sunday (Sakamoto)
   return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + day) % 7;
 }
 
-// "-33.8679" without String(float), which drags in dtostrf.
 static String coord(float v) {
   long q = lroundf(v * 1e4f);
   String out = q < 0 ? "-" : "";
@@ -134,20 +130,399 @@ static String coord(float v) {
   return out + String(q / 10000) + "." + frac;
 }
 
+// ---- Built-in Korean city table (PROGMEM) & KMA LCC grid ---------------------
+// Format: "한글|English|lat*100|lon*100|nx|ny\n"
+static const char KR_CITIES[] PROGMEM =
+    "서울|Seoul|3757|12698|60|127\n"
+    "부산|Busan|3518|12908|98|76\n"
+    "대구|Daegu|3587|12860|89|90\n"
+    "인천|Incheon|3746|12671|55|124\n"
+    "광주|Gwangju|3516|12685|58|74\n"
+    "대전|Daejeon|3635|12738|67|100\n"
+    "울산|Ulsan|3554|12931|102|84\n"
+    "세종|Sejong|3648|12729|66|103\n"
+    "수원|Suwon|3726|12703|60|121\n"
+    "성남|Seongnam|3742|12713|63|124\n"
+    "분당|Bundang|3738|12712|62|123\n"
+    "고양|Goyang|3766|12683|57|128\n"
+    "용인|Yongin|3724|12718|64|119\n"
+    "화성|Hwaseong|3720|12683|57|119\n"
+    "평택|Pyeongtaek|3699|12711|62|114\n"
+    "안양|Anyang|3739|12696|59|123\n"
+    "부천|Bucheon|3750|12677|56|125\n"
+    "의정부|Uijeongbu|3774|12703|61|130\n"
+    "파주|Paju|3776|12678|56|131\n"
+    "춘천|Chuncheon|3788|12773|73|134\n"
+    "원주|Wonju|3734|12792|76|122\n"
+    "강릉|Gangneung|3775|12888|92|131\n"
+    "청주|Cheongju|3664|12749|69|106\n"
+    "충주|Chungju|3699|12793|76|114\n"
+    "천안|Cheonan|3681|12711|63|110\n"
+    "아산|Asan|3679|12700|60|110\n"
+    "전주|Jeonju|3582|12715|63|89\n"
+    "군산|Gunsan|3597|12674|56|92\n"
+    "목포|Mokpo|3481|12639|50|67\n"
+    "여수|Yeosu|3476|12766|73|66\n"
+    "순천|Suncheon|3495|12749|70|70\n"
+    "포항|Pohang|3602|12937|102|94\n"
+    "경주|Gyeongju|3586|12922|100|91\n"
+    "구미|Gumi|3612|12834|84|96\n"
+    "안동|Andong|3657|12873|91|106\n"
+    "창원|Changwon|3523|12868|90|77\n"
+    "진주|Jinju|3518|12811|81|75\n"
+    "김해|Gimhae|3523|12889|95|77\n"
+    "제주|Jeju|3350|12653|52|38\n"
+    "서귀포|Seogwipo|3325|12656|52|33\n";
+
+static String cleanKrName(String s) {
+  s.trim();
+  int comma = s.indexOf(',');
+  if (comma > 0) s = s.substring(0, comma);
+  s.trim();
+  const char* suffix[] = {"특별시", "광역시", "특별자치시", "특별자치도", "시"};
+  for (const char* suf : suffix) {
+    if (s.endsWith(suf) && s.length() > strlen(suf)) {
+      s = s.substring(0, s.length() - strlen(suf));
+      break;
+    }
+  }
+  s.trim();
+  return s;
+}
+
+static bool lookupKrCity(const String& raw, float& lat, float& lon, int& nx, int& ny, String& label) {
+  String q = cleanKrName(raw);
+  if (q.isEmpty()) return false;
+  String ql = q; ql.toLowerCase();
+  const char* p = KR_CITIES;
+  char line[64];
+  while (pgm_read_byte(p)) {
+    size_t i = 0;
+    char ch;
+    while ((ch = (char)pgm_read_byte(p++)) != '\0' && ch != '\n' && i < sizeof(line) - 1) line[i++] = ch;
+    line[i] = 0;
+    char* f[6]; int nf = 0;
+    char* tok = line;
+    f[nf++] = tok;
+    while (*tok && nf < 6) {
+      if (*tok == '|') { *tok = 0; f[nf++] = tok + 1; }
+      ++tok;
+    }
+    if (nf < 6) continue;
+    String en = f[1]; en.toLowerCase();
+    if (q == f[0] || ql == en) {
+      lat = atoi(f[2]) / 100.0f;
+      lon = atoi(f[3]) / 100.0f;
+      nx = atoi(f[4]);
+      ny = atoi(f[5]);
+      label = f[0];
+      return true;
+    }
+  }
+  return false;
+}
+
+// Parse "37.5665, 126.9780" direct coordinate input.
+static bool parseLatLon(const String& raw, float& lat, float& lon) {
+  int comma = raw.indexOf(',');
+  if (comma <= 0) return false;
+  String a = raw.substring(0, comma), b = raw.substring(comma + 1);
+  a.trim(); b.trim();
+  if (a.isEmpty() || b.isEmpty()) return false;
+  auto isNum = [](const String& s) {
+    bool dot = false;
+    for (unsigned i = 0; i < s.length(); ++i) {
+      char c = s[i];
+      if (i == 0 && (c == '-' || c == '+')) continue;
+      if (c == '.' && !dot) { dot = true; continue; }
+      if (!isdigit((unsigned char)c)) return false;
+    }
+    return true;
+  };
+  if (!isNum(a) || !isNum(b)) return false;
+  float la = parseDec(a.c_str()), lo = parseDec(b.c_str());
+  if (la < -90.0f || la > 90.0f || lo < -180.0f || lo > 180.0f) return false;
+  lat = la; lon = lo;
+  return true;
+}
+
+static bool latLonToKmaGrid(float lat, float lon, int& nx, int& ny) {
+  const float DEGRAD = 3.14159265f / 180.0f;
+  const float RE_GRID = 6371.00877f / 5.0f;
+  const float SN = 0.71556685f, SF = 1.79302563f, RO = 1366.777783f;
+  const float olon = 126.0f * DEGRAD;
+  float ra = RE_GRID * SF / powf(tanf(0.78539816f + lat * DEGRAD * 0.5f), SN);
+  float theta = lon * DEGRAD - olon;
+  if (theta > 3.14159265f) theta -= 6.28318531f;
+  if (theta < -3.14159265f) theta += 6.28318531f;
+  theta *= SN;
+  nx = (int)floorf(ra * sinf(theta) + 43.0f + 0.5f);
+  ny = (int)floorf(RO - ra * cosf(theta) + 136.0f + 0.5f);
+  return nx >= 1 && nx <= 149 && ny >= 1 && ny <= 253;
+}
+
+static void calcSunTimes(float lat, float lon, int yday, int tzMin, int16_t& rise, int16_t& set) {
+  float g = 6.28318531f / 365.0f * (yday + 0.5f);
+  float eq = 229.18f * (0.000075f + 0.001868f * cosf(g) - 0.032077f * sinf(g) - 0.014615f * cosf(2 * g) - 0.040849f * sinf(2 * g));
+  float decl = 0.006918f - 0.399912f * cosf(g) + 0.070257f * sinf(g) - 0.006758f * cosf(2 * g) + 0.000907f * sinf(2 * g);
+  float latR = lat * 0.01745329f;
+  float cosH = (cosf(1.58533492f) / (cosf(latR) * cosf(decl))) - tanf(latR) * tanf(decl);
+  if (cosH >= 1.0f || cosH <= -1.0f) { rise = -1; set = -1; return; }
+  float haDeg = acosf(cosH) * 57.2957795f;
+  rise = (int16_t)lroundf(720.0f - 4.0f * (lon + haDeg) - eq + tzMin);
+  set  = (int16_t)lroundf(720.0f - 4.0f * (lon - haDeg) - eq + tzMin);
+}
+
+static float calcFeelsLike(float t, int hum, float windMs) {
+  float v = windMs * 3.6f;
+  if (t <= 10.0f && v > 4.8f) {
+    float vp = powf(v, 0.16f);
+    return 13.12f + 0.6215f * t - 11.37f * vp + 0.3965f * t * vp;
+  }
+  if (t >= 26.0f && hum >= 40) {
+    return t + 0.33f * (hum / 100.0f * 6.105f * expf(17.27f * t / (237.7f + t))) - 0.70f * windMs - 4.0f;
+  }
+  return t;
+}
+
+// ---- Geocoding ----------------------------------------------------------------
+static bool geocodeOpenMeteo() {
+  String name = cfg.city, cc;
+  name.trim();
+  int comma = name.lastIndexOf(',');
+  if (comma > 0) { cc = name.substring(comma + 1); cc.trim(); cc.toUpperCase(); name = name.substring(0, comma); name.trim(); }
+  if (name.length() < 2) { wx.error = F("도시를 입력하세요"); return false; }
+  String url = "http://geocoding-api.open-meteo.com/v1/search?count=1&language=ko&format=json&name=" + urlEncode(name);
+  if (cc.length() == 2) url += "&countryCode=" + cc;
+  JsonDocument filter;
+  JsonObject r = filter["results"].add<JsonObject>();
+  r["name"] = true; r["latitude"] = true; r["longitude"] = true; r["country_code"] = true; r["admin1"] = true;
+  JsonDocument doc;
+  if (!httpJson(url, doc, &filter)) return false;
+  JsonObject hit = doc["results"][0];
+  if (hit.isNull()) { wx.error = F("도시를 찾을 수 없음"); return false; }
+  cfg.lat = hit["latitude"] | NAN;
+  cfg.lon = hit["longitude"] | NAN;
+  String label = (const char*)(hit["name"] | "");
+  const char* region = hit["admin1"] | "";
+  if (*region && label != region) label += String(", ") + region;
+  const char* country = hit["country_code"] | "";
+  if (*country) label += String(", ") + country;
+  cfg.geoName = label;
+  cfg.geoFor = cfg.city;
+  cfg.save();
+  return !isnan(cfg.lat) && !isnan(cfg.lon);
+}
+
+static bool resolveCity(int& nx, int& ny) {
+  if (lookupKrCity(cfg.city, cfg.lat, cfg.lon, nx, ny, cfg.geoName)) {
+    if (cfg.geoFor != cfg.city) { cfg.geoFor = cfg.city; cfg.save(); }
+    return true;
+  }
+  float la = 0, lo = 0;
+  if (parseLatLon(cfg.city, la, lo)) {
+    cfg.lat = la; cfg.lon = lo;
+    cfg.geoName = coord(la) + ", " + coord(lo);
+    if (cfg.geoFor != cfg.city) { cfg.geoFor = cfg.city; cfg.save(); }
+    return latLonToKmaGrid(cfg.lat, cfg.lon, nx, ny);
+  }
+  if (cfg.geoFor != cfg.city || isnan(cfg.lat) || isnan(cfg.lon)) {
+    if (!geocodeOpenMeteo()) return false;
+  }
+  return latLonToKmaGrid(cfg.lat, cfg.lon, nx, ny);
+}
+
+// ---- KMA RSS (queryDFS.jsp) + optional UltraSrtNcst --------------------------
+static bool xmlTag(const char* line, const char* tag, char* out, size_t n) {
+  char open[16], close[16];
+  snprintf(open, sizeof(open), "<%s>", tag);
+  snprintf(close, sizeof(close), "</%s>", tag);
+  const char* a = strstr(line, open);
+  if (!a) return false;
+  a += strlen(open);
+  const char* b = strstr(a, close);
+  if (!b) return false;
+  size_t len = std::min<size_t>(b - a, n - 1);
+  memcpy(out, a, len);
+  out[len] = 0;
+  return true;
+}
+
+static void fetchKmaNcst(int nx, int ny) {
+  if (cfg.kmaKey.length() < 16) return;
+  time_t now = time(nullptr);
+  if (now < 1600000000) return;
+  time_t obs = now - 45 * 60 + 9 * 3600;
+  struct tm t; gmtime_r(&obs, &t);
+  char bdate[16], btime[8];
+  snprintf(bdate, sizeof(bdate), "%04u%02u%02u", (unsigned)(t.tm_year + 1900) % 10000,
+           (unsigned)(t.tm_mon + 1) % 100, (unsigned)t.tm_mday % 100);
+  snprintf(btime, sizeof(btime), "%02u00", (unsigned)t.tm_hour % 24);
+  String key = cfg.kmaKey.indexOf('%') >= 0 ? cfg.kmaKey : urlEncode(cfg.kmaKey);
+  String url = String(F("http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst?serviceKey=")) +
+               key + F("&numOfRows=10&pageNo=1&dataType=JSON&base_date=") + bdate +
+               F("&base_time=") + btime + F("&nx=") + nx + F("&ny=") + ny;
+  JsonDocument filter;
+  JsonObject it = filter["response"]["body"]["items"]["item"].add<JsonObject>();
+  it["category"] = true; it["obsrValue"] = true;
+  JsonDocument doc;
+  WiFiClient client; HTTPClient http;
+  http.useHTTP10(true); http.setTimeout(6000);
+  if (!http.begin(client, url) || http.GET() != 200) { http.end(); return; }
+  DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  http.end();
+  if (e) return;
+  JsonArray items = doc["response"]["body"]["items"]["item"];
+  if (items.isNull()) return;
+  int pty = -1;
+  for (JsonObject o : items) {
+    const char* cat = o["category"] | "";
+    const char* val = o["obsrValue"] | "";
+    if (!strcmp(cat, "T1H")) wx.temp = parseDec(val);
+    else if (!strcmp(cat, "REH")) wx.humidity = atoi(val);
+    else if (!strcmp(cat, "WSD")) wx.wind = parseDec(val);
+    else if (!strcmp(cat, "PTY")) pty = atoi(val);
+  }
+  wx.feels = calcFeelsLike(wx.temp, wx.humidity, wx.wind);
+  if (pty > 0) {
+    bool isDay = wx.icon.endsWith("d");
+    kmaSkyPty(4, pty, isDay, wx.icon, wx.main, wx.desc);
+  }
+}
+
+static bool fetchKma() {
+  int nx = 60, ny = 127;
+  if (!resolveCity(nx, ny)) {
+    if (wx.error.isEmpty()) wx.error = F("기상청 격자 범위 밖");
+    return false;
+  }
+  String url = String(F("http://www.kma.go.kr/wid/queryDFS.jsp?gridx=")) + nx + F("&gridy=") + ny;
+  WiFiClient client; HTTPClient http;
+  if (!httpGet(client, http, url)) return false;
+
+  struct DayAgg {
+    bool seen = false;
+    float tMax = -999, tMin = 999, tmx = -999, tmn = -999;
+    int pop = 0, sky = 1, pty = 0;
+    bool hasRep = false;
+  } days[3];
+
+  Stream& s = http.getStream();
+  char buf[160], val[32];
+  int baseWday = 0;
+  bool inData = false, gotCur = false;
+  int curHour = 12, curSky = 1, curPty = 0;
+  int sDay = 0, sHour = 0, sSky = 1, sPty = 0, sPop = 0, sReh = 0;
+  float sTemp = 0, sTmx = -999, sTmn = -999, sWs = 0;
+
+  while (http.connected() || s.available()) {
+    size_t n = s.readBytesUntil('\n', buf, sizeof(buf) - 1);
+    if (!n && !s.available()) break;
+    buf[n] = 0;
+    if (xmlTag(buf, "tm", val, sizeof(val)) && strlen(val) >= 8) {
+      char ds[12];
+      snprintf(ds, sizeof(ds), "%.4s-%.2s-%.2s", val, val + 4, val + 6);
+      baseWday = weekdayOf(ds);
+    } else if (strstr(buf, "<data ")) {
+      inData = true; sDay = 0; sHour = 0; sSky = 1; sPty = 0; sPop = 0; sReh = 0;
+      sTemp = 0; sTmx = -999; sTmn = -999; sWs = 0;
+    } else if (inData) {
+      if (xmlTag(buf, "hour", val, sizeof(val))) sHour = atoi(val);
+      else if (xmlTag(buf, "day", val, sizeof(val))) sDay = atoi(val);
+      else if (xmlTag(buf, "temp", val, sizeof(val))) sTemp = parseDec(val);
+      else if (xmlTag(buf, "tmx", val, sizeof(val))) sTmx = parseDec(val);
+      else if (xmlTag(buf, "tmn", val, sizeof(val))) sTmn = parseDec(val);
+      else if (xmlTag(buf, "sky", val, sizeof(val))) sSky = atoi(val);
+      else if (xmlTag(buf, "pty", val, sizeof(val))) sPty = atoi(val);
+      else if (xmlTag(buf, "pop", val, sizeof(val))) sPop = atoi(val);
+      else if (xmlTag(buf, "ws", val, sizeof(val))) sWs = parseDec(val);
+      else if (xmlTag(buf, "reh", val, sizeof(val))) sReh = atoi(val);
+      else if (strstr(buf, "</data>")) {
+        inData = false;
+        if (!gotCur) {
+          wx.temp = sTemp; wx.humidity = sReh; wx.wind = sWs;
+          curHour = sHour; curSky = sSky; curPty = sPty;
+          gotCur = true;
+        }
+        if (sDay >= 0 && sDay < 3) {
+          DayAgg& d = days[sDay];
+          d.seen = true;
+          if (sTemp > d.tMax) d.tMax = sTemp;
+          if (sTemp < d.tMin) d.tMin = sTemp;
+          if (sTmx > -900.0f) d.tmx = sTmx;
+          if (sTmn > -900.0f) d.tmn = sTmn;
+          if (sPop > d.pop) d.pop = sPop;
+          if (sPty > 0 && d.pty == 0) { d.pty = sPty; d.sky = sSky; d.hasRep = true; }
+          else if (!d.hasRep || sHour == 12 || sHour == 15) {
+            if (d.pty == 0) { d.sky = sSky; d.hasRep = true; }
+          }
+        }
+      }
+    }
+  }
+  http.end();
+  if (!gotCur) { wx.error = F("날씨 데이터 오류"); return false; }
+
+  time_t now = time(nullptr);
+  bool isDay = (curHour >= 6 && curHour < 18);
+  if (now > 1600000000) {
+    struct tm lt; localtime_r(&now, &lt);
+    calcSunTimes(cfg.lat, cfg.lon, lt.tm_yday, cfg.timezoneMin, wx.sunrise, wx.sunset);
+    int m = lt.tm_hour * 60 + lt.tm_min;
+    if (wx.sunrise >= 0 && wx.sunset > wx.sunrise) isDay = (m >= wx.sunrise && m < wx.sunset);
+  }
+  kmaSkyPty(curSky, curPty, isDay, wx.icon, wx.main, wx.desc);
+  wx.feels = calcFeelsLike(wx.temp, wx.humidity, wx.wind);
+
+  Forecast next;
+  for (int i = 0; i < 3; ++i) {
+    if (!days[i].seen) continue;
+    ForecastDay& d = next.days[next.count++];
+    d.wday = (baseWday + i) % 7;
+    d.today = (i == 0);
+    d.hi = days[i].tmx > -900.0f ? days[i].tmx : days[i].tMax;
+    d.lo = days[i].tmn > -900.0f ? days[i].tmn : days[i].tMin;
+    d.pop = days[i].pop;
+    String dummyM, dummyD;
+    kmaSkyPty(days[i].sky, days[i].pty, true, d.icon, dummyM, dummyD);
+  }
+  if (next.count > 0) {
+    wx.tempMax = next.days[0].hi;
+    wx.tempMin = next.days[0].lo;
+  }
+  int comma = cfg.geoName.indexOf(',');
+  wx.cityName = comma > 0 ? cfg.geoName.substring(0, comma) : cfg.geoName;
+  fetchKmaNcst(nx, ny);
+  wx.valid = true; wx.error = ""; wx.version++;
+  wx.lastSuccess = millis();
+  next.valid = next.count > 0;
+  next.lastFetch = millis();
+  next.version = fc.version + 1;
+  fc = next;
+  return true;
+}
+
+// ---- Open-Meteo fallback ------------------------------------------------------
 static bool fetchOpenMeteo() {
   if (cfg.geoFor != cfg.city || isnan(cfg.lat) || isnan(cfg.lon)) {
-    if (!geocode()) return false;
+    int nx = 0, ny = 0;
+    if (!lookupKrCity(cfg.city, cfg.lat, cfg.lon, nx, ny, cfg.geoName)) {
+      if (!geocodeOpenMeteo()) return false;
+    } else {
+      cfg.geoFor = cfg.city;
+      cfg.save();
+    }
   }
   String url = "http://api.open-meteo.com/v1/forecast?latitude=" + coord(cfg.lat) +
                "&longitude=" + coord(cfg.lon) +
                "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
                "&forecast_days=4&timezone=auto&wind_speed_unit=ms";
-  JsonDocument doc;   // ~1 KB response
+  JsonDocument doc;
   if (!httpJson(url, doc)) return false;
   JsonObject cur = doc["current"];
   JsonObject daily = doc["daily"];
-  if (cur.isNull() || daily.isNull()) { wx.error = F("Unreadable weather data"); return false; }
+  if (cur.isNull() || daily.isNull()) { wx.error = F("날씨 데이터 오류"); return false; }
 
   int code = cur["weather_code"] | 3;
   bool day = (cur["is_day"] | 1) != 0;
@@ -157,7 +532,7 @@ static bool fetchOpenMeteo() {
   wx.wind = cur["wind_speed_10m"] | 0.0f;
   JsonArray dates = daily["time"], codes = daily["weather_code"], his = daily["temperature_2m_max"],
             los = daily["temperature_2m_min"], pops = daily["precipitation_probability_max"];
-  auto minutes = [](const char* iso) -> int16_t {   // "2026-10-06T05:41"
+  auto minutes = [](const char* iso) -> int16_t {
     return iso && strlen(iso) >= 16 ? atoi(iso + 11) * 60 + atoi(iso + 14) : -1;
   };
   wx.sunrise = minutes(daily["sunrise"][0] | "");
@@ -190,5 +565,5 @@ static bool fetchOpenMeteo() {
 
 bool fetchWeather() {
   wx.lastFetch = millis();
-  return fetchOpenMeteo();
+  return cfg.wxProvider == "openmeteo" ? fetchOpenMeteo() : fetchKma();
 }

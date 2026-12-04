@@ -1,3 +1,38 @@
+# SmartClock-OSS 한국어 버전 (smartclock-oss-kr)
+
+[SmartClock-OSS](https://github.com/michaeldale/smartclock-oss) `v1.3.2` 기반의 **한국어 지원 및 한국 기상청(KMA) 연동** 펌웨어(`1.3.2-kr.1`)입니다. ESP8266(SD Pro) 실기기 OTA 업데이트 및 라이브 동작 검증을 완료했습니다.
+
+![한국어 시계 화면 8종](docs/images/kr_faces.png)
+
+## 한국어 버전 주요 변경 사항
+
+- **시계 화면 한글 11,172자 지원**: MIT/OFL 라이선스 [`iolo/8x4x4-fonts`](https://github.com/iolo/8x4x4-fonts)(`han_sans.fnt`) 8×4×4 조합형 비트맵 폰트를 2바이트 bounding-box 압축(**4,342 B `PROGMEM`**)으로 내장해, 단일 `.bin` OTA를 유지하면서 기본 페이스 7종·안내 화면·커스텀 페이스 모두에서 한글(`가`~`힣`)을 출력합니다.
+- **한국 기상청(KMA) 날씨 연동**:
+  - **API 키 불필요**: 기상청 동네예보 RSS(`queryDFS.jsp`)를 기본으로 사용해 현재 날씨와 오늘/내일/모레 **3일 예보**를 15분마다 자동 갱신합니다.
+  - **초단기실황 보강 (선택)**: 공공데이터포털 API 키 입력 시 `getUltraSrtNcst`로 매시 정각 실황 관측값(기온·습도·풍속·강수형태)을 보강합니다.
+  - **한국 도시 & 격자 변환**: 한국 주요 40개 도시 좌표·격자(`PROGMEM`) 내장, `위도,경도` 직접 입력, LCC 격자 변환, 체감온도 및 태양 일출/일몰 계산(`nightAuto` 호환)을 지원하며, 필요 시 웹 UI에서 **Open-Meteo**(전 세계 4일 예보)로 전환할 수 있습니다.
+- **서울 시간대(`KST-9`) 및 한국어 웹 설정 페이지**: `KST-9`를 기본 시간대로 적용하고 시간대 목록 최상단에 서울 옵션을 추가했으며, 웹 설정 UI 전체를 한국어로 제공합니다.
+- **OTA 플래시 예산 최적화**: 4m3m OTA 상한(`516,096 B`) 내 여유 공간 확보를 위해 `ESP8266mDNS`(`.local`)를 제거했습니다(`firmware.bin` `505,728 B`, 여유 `10,368 B`). 접속은 부팅 화면 IP 또는 공유기 DHCP 호스트명(`smartclock-XXXXXX`)을 이용하세요.
+
+## 한국어 웹 설정 페이지
+
+![한국어 설정 페이지: 상태 개요, 화면 설정, 야간 모드](docs/images/kr_settings-overview.png)
+
+![시간 및 지역(서울 KST-9) 및 날씨 설정(기상청)](docs/images/kr_settings-weather.png)
+
+| 모바일 화면 | 시스템 정보 및 펌웨어 업데이트 |
+|---|---|
+| ![모바일 화면](docs/images/kr_settings-phone.png) | ![시스템 정보 및 펌웨어 업데이트](docs/images/kr_settings-system.png) |
+
+![외부 연동: 커스텀 페이스, Home Assistant 대시보드, MQTT](docs/images/kr_settings-integrations.png)
+
+## 한국어 버전 개발 문서
+
+- [docs/KOREAN_VERSION_PLAN.md](docs/KOREAN_VERSION_PLAN.md): 사전 타당성 검토(한글 폰트·기상청 API·서울 시간대) 및 아키텍처 개발 계획서
+- [docs/KOREAN_VERSION_PROGRESS.md](docs/KOREAN_VERSION_PROGRESS.md): 단계별 진행 체크리스트, 플래시/RAM 사용량 추적, 실기기 검증 및 트러블슈팅 로그
+
+---
+
 # SmartClock-OSS
 
 Open replacement firmware for the "Smart Weather Clock" sold as **SD Pro**: a small

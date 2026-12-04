@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Smart Clock</title>
+<title>스마트 시계</title>
 <style>
 :root{
   --bg:#f4f5f7;--surface:#fff;--surface2:#f0f1f4;--text:#16181d;--muted:#667085;
@@ -20,7 +20,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);
-  font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  font:15px/1.45 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
 header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);
   backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .bar{max-width:1080px;margin:auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
@@ -36,7 +36,7 @@ main{max-width:1080px;margin:auto;padding:16px;display:grid;gap:16px;grid-templa
 .banner{grid-column:1/-1;padding:12px 14px;border-radius:var(--r);background:color-mix(in srgb,var(--warn) 14%,var(--surface));
   border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);font-size:14px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:18px;min-width:0}
-.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 14px;display:flex;align-items:center;gap:8px}
+.card h2{font-size:13px;letter-spacing:.04em;color:var(--muted);margin:0 0 14px;display:flex;align-items:center;gap:8px}
 .card h2 svg{width:16px;height:16px}
 .locked{opacity:.45;pointer-events:none}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
@@ -132,8 +132,7 @@ a{color:var(--accent)}
 #login .card{width:100%;max-width:380px}
 #login h1{font-size:20px;margin:0 0 6px}
 .linkbtn{border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;padding:0}
-.banner.info{background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
-.sub{font-size:13px;font-weight:700;color:var(--muted);margin:18px 0 4px;text-transform:uppercase;letter-spacing:.05em}
+.sub{font-size:13px;font-weight:700;color:var(--muted);margin:18px 0 4px;letter-spacing:.04em}
 #toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);opacity:0;background:var(--text);color:var(--bg);
   padding:9px 16px;border-radius:99px;font-size:14px;font-weight:600;transition:.25s;pointer-events:none;z-index:9}
 #toast.show{opacity:1;transform:translate(-50%,0)}#toast.bad{background:var(--bad);color:#fff}
@@ -146,300 +145,324 @@ a{color:var(--accent)}
 <body>
 <header><div class="bar">
   <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
-  <div><h1>Smart Clock</h1><small id="ver">&nbsp;</small></div>
-  <span class="pill" id="pill"><i></i><span>Connecting…</span></span>
+  <div><h1>스마트 시계</h1><small id="ver">&nbsp;</small></div>
+  <span class="pill" id="pill"><i></i><span>연결 중…</span></span>
 </div></header>
 
 <main>
-  <div class="banner info" id="updBanner" hidden></div>
-  <div class="banner" id="recovery" hidden><strong>Recovery mode.</strong> Settings are read-only. You can still update the firmware;
-    <a href="#" onclick="restart();return false">restart</a> to leave recovery.</div>
+  <div class="banner" id="recovery" hidden><strong>복구 모드.</strong> 설정은 읽기 전용입니다. 펌웨어 업데이트는 가능하며,
+    <a href="#" onclick="restart();return false">재시작</a>하면 복구 모드를 종료합니다.</div>
 
   <section class="card wide">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Overview</h2>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>상태 개요</h2>
     <div class="tiles">
-      <div class="tile time"><div class="k">Device time</div><div class="v" id="tTime">--:--</div><div class="s" id="tDate">Waiting for NTP</div></div>
-      <div class="tile"><div class="k">Network</div><div class="v" id="tNet">—</div><div class="s" id="tNetS">&nbsp;</div></div>
-      <div class="tile"><div class="k">Weather</div><div class="v" id="tWx">—</div><div class="s" id="tWxS">&nbsp;</div></div>
-      <div class="tile"><div class="k">Device</div><div class="v" id="tUp">—</div><div class="s" id="tDev">&nbsp;</div></div>
+      <div class="tile time"><div class="k">현재 시각</div><div class="v" id="tTime">--:--</div><div class="s" id="tDate">NTP 동기화 대기 중</div></div>
+      <div class="tile"><div class="k">네트워크</div><div class="v" id="tNet">—</div><div class="s" id="tNetS">&nbsp;</div></div>
+      <div class="tile"><div class="k">날씨</div><div class="v" id="tWx">—</div><div class="s" id="tWxS">&nbsp;</div></div>
+      <div class="tile"><div class="k">기기 상태</div><div class="v" id="tUp">—</div><div class="s" id="tDev">&nbsp;</div></div>
     </div>
   </section>
 
   <section class="card settings">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/></svg>Display</h2>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/></svg>화면 설정</h2>
     <div class="themes" id="themes"></div>
     <div class="row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
-      <span class="lbl">Rotate faces<span class="hint">Cycle through faces automatically</span></span>
+      <span class="lbl">자동 전환<span class="hint">선택한 화면을 순서대로 전환합니다</span></span>
       <select class="sm" id="themeInterval" data-key="themeInterval">
-        <option value="0">Off</option><option value="10">10 s</option><option value="30">30 s</option>
-        <option value="60">1 min</option><option value="300">5 min</option></select>
+        <option value="0">끔</option><option value="10">10초</option><option value="30">30초</option>
+        <option value="60">1분</option><option value="300">5분</option></select>
     </div>
-    <div id="rotBox"><span style="font-size:12.5px;color:var(--muted)">Include in rotation (faces without weather or photos are skipped)</span>
+    <div id="rotBox"><span style="font-size:12.5px;color:var(--muted)">전환에 포함할 화면 (날씨나 사진이 없으면 건너뜁니다)</span>
       <div class="chips" id="rotChips"></div></div>
-    <div class="row"><span class="lbl">Brightness</span>
+    <div class="row"><span class="lbl">화면 밝기</span>
       <div class="range"><input type="range" min="0" max="100" id="brightness" data-key="brightness" data-live><output></output></div></div>
-    <div class="row"><span class="lbl">Colours</span>
+    <div class="row"><span class="lbl">강조 색상</span>
       <div class="colors">
-        <label><input type="color" id="color1" data-key="color1" data-rgb565>Time &amp; hands</label>
-        <label><input type="color" id="color2" data-key="color2" data-rgb565>Date &amp; highlights</label>
-        <label><input type="color" id="color3" data-key="color3" data-rgb565>Weather</label>
+        <label><input type="color" id="color1" data-key="color1" data-rgb565>시간·바늘</label>
+        <label><input type="color" id="color2" data-key="color2" data-rgb565>날짜·강조</label>
+        <label><input type="color" id="color3" data-key="color3" data-rgb565>날씨</label>
       </div></div>
   </section>
 
   <section class="card settings">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg>Night mode</h2>
-    <div class="row"><label for="nightmode">Dim at night<span class="hint">Lower the backlight while it is dark</span></label>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg>야간 모드</h2>
+    <div class="row"><label for="nightmode">야간 자동 어둡게<span class="hint">밤 시간대에 백라이트 밝기를 낮춥니다</span></label>
       <label class="switch"><input type="checkbox" id="nightmode" data-key="nightmode"><span></span></label></div>
-    <div class="row"><span class="lbl">Schedule</span>
-      <div class="seg" data-key="nightauto"><button data-v="1">Sunset to sunrise</button><button data-v="0">Set hours</button></div></div>
-    <div class="row" id="sunRow"><span class="lbl">Today<span class="hint" id="sunTimes">Needs a weather location</span></span></div>
-    <div class="row hoursRow"><span class="lbl">From</span><select class="sm hours" id="starttime" data-key="starttime"></select></div>
-    <div class="row hoursRow"><span class="lbl">Until</span><select class="sm hours" id="stoptime" data-key="stoptime"></select></div>
-    <div class="row"><span class="lbl">Night brightness</span>
+    <div class="row"><span class="lbl">동작 기준</span>
+      <div class="seg" data-key="nightauto"><button data-v="1">일몰~일출</button><button data-v="0">시간 지정</button></div></div>
+    <div class="row" id="sunRow"><span class="lbl">오늘 일출·일몰<span class="hint" id="sunTimes">날씨 위치 설정 필요</span></span></div>
+    <div class="row hoursRow"><span class="lbl">시작 시각</span><select class="sm hours" id="starttime" data-key="starttime"></select></div>
+    <div class="row hoursRow"><span class="lbl">종료 시각</span><select class="sm hours" id="stoptime" data-key="stoptime"></select></div>
+    <div class="row"><span class="lbl">야간 밝기</span>
       <div class="range"><input type="range" min="0" max="100" id="nightbrightness" data-key="nightbrightness"><output></output></div></div>
   </section>
 
   <section class="card settings">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Time &amp; region</h2>
-    <div class="field" style="margin-top:0"><label for="tz">Timezone</label>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>시간 및 지역</h2>
+    <div class="field" style="margin-top:0"><label for="tz">시간대 (Time Zone)</label>
       <select id="tz" data-key="tz">
-        <option value="AEST-10AEDT,M10.1.0,M4.1.0/3">Sydney · Melbourne · Canberra · Hobart</option>
-        <option value="AEST-10">Brisbane</option>
-        <option value="ACST-9:30ACDT,M10.1.0,M4.1.0/3">Adelaide</option>
-        <option value="ACST-9:30">Darwin</option>
-        <option value="AWST-8">Perth</option>
-        <option value="NZST-12NZDT,M9.5.0,M4.1.0/3">Auckland</option>
-        <option value="JST-9">Tokyo</option>
-        <option value="SGT-8">Singapore</option>
-        <option value="GMT0BST,M3.5.0/1,M10.5.0">London</option>
-        <option value="CET-1CEST,M3.5.0,M10.5.0/3">Paris · Berlin</option>
-        <option value="EST5EDT,M3.2.0,M11.1.0">New York</option>
-        <option value="PST8PDT,M3.2.0,M11.1.0">Los Angeles</option>
+        <option value="KST-9">서울 (한국 표준시 · KST)</option>
+        <option value="JST-9">도쿄 (JST)</option>
+        <option value="SGT-8">싱가포르 (SGT)</option>
+        <option value="AEST-10AEDT,M10.1.0,M4.1.0/3">시드니 · 멜버른 · 캔버라</option>
+        <option value="AEST-10">브리즈번</option>
+        <option value="ACST-9:30ACDT,M10.1.0,M4.1.0/3">애들레이드</option>
+        <option value="AWST-8">퍼스</option>
+        <option value="NZST-12NZDT,M9.5.0,M4.1.0/3">오클랜드</option>
+        <option value="GMT0BST,M3.5.0/1,M10.5.0">런던</option>
+        <option value="CET-1CEST,M3.5.0,M10.5.0/3">파리 · 베를린</option>
+        <option value="EST5EDT,M3.2.0,M11.1.0">뉴욕</option>
+        <option value="PST8PDT,M3.2.0,M11.1.0">로스앤젤레스</option>
         <option value="UTC0">UTC</option>
-        <option value="custom">Custom POSIX rule…</option>
+        <option value="custom">사용자 지정 POSIX 규칙…</option>
       </select></div>
-    <div class="field" id="tzCustomBox" hidden><label for="tzCustom">POSIX TZ rule</label>
-      <input type="text" id="tzCustom" placeholder="e.g. AEST-10AEDT,M10.1.0,M4.1.0/3" spellcheck="false"></div>
-    <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px"><span class="lbl">Clock format</span>
-      <div class="seg" data-key="hour12"><button data-v="1">12 h</button><button data-v="0">24 h</button></div></div>
-    <div class="row"><span class="lbl">Temperature</span>
+    <div class="field" id="tzCustomBox" hidden><label for="tzCustom">POSIX TZ 규칙</label>
+      <input type="text" id="tzCustom" placeholder="예: KST-9" spellcheck="false"></div>
+    <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px"><span class="lbl">시간 표시</span>
+      <div class="seg" data-key="hour12"><button data-v="1">12시간</button><button data-v="0">24시간</button></div></div>
+    <div class="row"><span class="lbl">온도 단위</span>
       <div class="seg" data-key="celsius"><button data-v="1">°C</button><button data-v="0">°F</button></div></div>
-    <div class="row"><span class="lbl">Wind speed</span>
+    <div class="row"><span class="lbl">풍속 단위</span>
       <div class="seg" data-key="mile"><button data-v="0">km/h</button><button data-v="1">mph</button></div></div>
-    <div class="field"><label for="ntp">Time server</label><input type="text" id="ntp" data-key="ntp" spellcheck="false"></div>
+    <div class="field"><label for="ntp">NTP 시간 서버</label><input type="text" id="ntp" data-key="ntp" spellcheck="false"></div>
   </section>
 
   <section class="card settings">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/></svg>Weather</h2>
-    <div class="field" style="margin-top:0"><label for="city">City</label><input type="text" id="city" data-key="city" placeholder="Sydney, AU">
-      <span class="hint" id="wxLoc" style="font-size:12.5px;color:var(--muted)">A city name, optionally with a country code: “Sydney, AU”.</span></div>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/></svg>날씨 설정</h2>
+    <div class="row"><span class="lbl">날씨 제공자</span>
+      <div class="seg" data-key="wxprovider"><button data-v="kma">기상청 (한국)</button><button data-v="openmeteo">Open-Meteo</button></div></div>
+    <div class="field"><label for="krCityPick">한국 주요 도시 빠른 선택</label>
+      <select id="krCityPick">
+        <option value="">직접 입력…</option>
+        <option value="서울">서울</option><option value="부산">부산</option><option value="대구">대구</option>
+        <option value="인천">인천</option><option value="광주">광주</option><option value="대전">대전</option>
+        <option value="울산">울산</option><option value="세종">세종</option><option value="수원">수원</option>
+        <option value="성남">성남</option><option value="분당">분당</option><option value="고양">고양</option>
+        <option value="용인">용인</option><option value="춘천">춘천</option><option value="강릉">강릉</option>
+        <option value="청주">청주</option><option value="천안">천안</option><option value="전주">전주</option>
+        <option value="여수">여수</option><option value="포항">포항</option><option value="창원">창원</option>
+        <option value="제주">제주</option><option value="서귀포">서귀포</option>
+      </select></div>
+    <div class="field"><label for="city">도시 또는 위도,경도</label><input type="text" id="city" data-key="city" placeholder="서울">
+      <span class="hint" id="wxLoc" style="font-size:12.5px;color:var(--muted)">도시명(예: 서울, 부산, 제주) 또는 위도,경도(예: 37.5665,126.9780)</span></div>
+    <div id="kmaKeyBox" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+      <div class="field" style="margin-top:0"><label for="kmakey">공공데이터포털 API 키 (선택 · 초단기실황 보강)</label>
+        <div class="grid2"><input type="password" id="kmakey" placeholder="미입력 시 동네예보 RSS 자동 사용" autocomplete="off" spellcheck="false">
+          <button class="btn" type="button" onclick="saveKmaKey()">API 키 저장</button></div>
+        <span class="hint" id="kmaKeyStatus" style="font-size:12.5px;color:var(--muted)">—</span>
+      </div>
+    </div>
     <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
-      <span class="lbl">Last update<span class="hint" id="wxAge">—</span></span>
-      <button class="btn" id="wxSyncBtn" onclick="syncWeather()">Sync now</button></div>
-    <p class="note">Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, no key needed. Current conditions and the 4-day forecast update every 15 minutes.</p>
+      <span class="lbl">마지막 갱신<span class="hint" id="wxAge">—</span></span>
+      <button class="btn" id="wxSyncBtn" onclick="syncWeather()">지금 동기화</button></div>
+    <p class="note" id="wxProviderNote">기상청 동네예보 RSS를 통해 15분마다 현재 날씨와 3일 예보를 자동 갱신합니다.</p>
   </section>
 
   <section class="card settings">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/></svg>WiFi</h2>
-    <div class="row"><span class="lbl">Current<span class="hint" id="wifiNow">—</span></span>
-      <button class="btn" id="scanBtn" onclick="scan()">Scan</button></div>
-    <ul class="nets" id="nets"><li class="empty">Press Scan to list nearby networks</li></ul>
-    <div class="field"><label for="ssid">Network name</label><input type="text" id="ssid" spellcheck="false"></div>
-    <div class="field"><label for="pass">Password</label>
-      <div class="pw"><input type="password" id="pass" autocomplete="off"><button type="button" onclick="reveal('pass',this)">Show</button></div></div>
-    <div class="btns"><button class="btn primary" onclick="connect()">Connect &amp; restart</button></div>
-    <p class="note">2.4 GHz networks only. The setup network <strong>Smart Weather Clock</strong> stays on as a fallback.</p>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/></svg>WiFi 설정</h2>
+    <div class="row"><span class="lbl">현재 연결<span class="hint" id="wifiNow">—</span></span>
+      <button class="btn" id="scanBtn" onclick="scan()">주변 검색</button></div>
+    <ul class="nets" id="nets"><li class="empty">주변 검색을 눌러 WiFi 목록을 불러오세요</li></ul>
+    <div class="field"><label for="ssid">네트워크 이름 (SSID)</label><input type="text" id="ssid" spellcheck="false"></div>
+    <div class="field"><label for="pass">비밀번호</label>
+      <div class="pw"><input type="password" id="pass" autocomplete="off"><button type="button" onclick="reveal('pass',this)">보기</button></div></div>
+    <div class="btns"><button class="btn primary" onclick="connect()">연결 및 재시작</button></div>
+    <p class="note">2.4 GHz WiFi만 지원합니다. 설정용 네트워크 <strong>Smart Weather Clock</strong>은 비상 접속용으로 유지됩니다.</p>
   </section>
 
   <section class="card settings">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M3 18l6-5 4 3 3-2 5 4"/></svg>Photos</h2>
-    <div class="drop" id="phDrop"><strong>Add photos</strong><br><span>or drop them here · cropped to 240 × 240 on this device before upload</span></div>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M3 18l6-5 4 3 3-2 5 4"/></svg>사진 앨범</h2>
+    <div class="drop" id="phDrop"><strong>사진 추가</strong><br><span>클릭하거나 끌어다 놓으세요 · 업로드 전 240×240으로 자동 변환됩니다</span></div>
     <input type="file" id="phFile" accept="image/*" multiple hidden>
     <div class="photos" id="phList"></div>
     <div class="meter"><i id="phMeter" style="width:0"></i></div>
-    <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px"><span class="lbl">Change photo every</span>
+    <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px"><span class="lbl">사진 전환 간격</span>
       <select class="sm" id="photointerval" data-key="photointerval">
-        <option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option>
-        <option value="300">5 min</option><option value="900">15 min</option></select></div>
-    <div class="row"><label for="photoclock">Show the time<span class="hint">Turn off for Home Assistant dashboards, so the time does not cover them</span></label>
+        <option value="10">10초</option><option value="30">30초</option><option value="60">1분</option>
+        <option value="300">5분</option><option value="900">15분</option></select></div>
+    <div class="row"><label for="photoclock">사진 위에 시간 표시<span class="hint">Home Assistant 대시보드 화면이 가려지지 않게 하려면 끄세요</span></label>
       <label class="switch"><input type="checkbox" id="photoclock" data-key="photoclock"><span></span></label></div>
-    <p class="note" id="phNote">Tap the eye to leave a photo out of the slideshow.</p>
+    <p class="note" id="phNote">눈 아이콘을 누르면 슬라이드쇼에서 해당 사진을 제외할 수 있습니다.</p>
   </section>
 
   <section class="card settings wide">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M4 17h6M14 17h6M18 7h2M14 4v6M10 14v6"/></svg>Integrations</h2>
-    <p class="note" style="margin-top:0">All off unless you turn them on. Details and examples:
-      <a href="https://github.com/michaeldale/smartclock-oss/blob/main/docs/specifications/integrations-api.md" target="_blank" rel="noopener">integrations API</a>.</p>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M4 17h6M14 17h6M18 7h2M14 4v6M10 14v6"/></svg>외부 연동 (Integrations)</h2>
+    <p class="note" style="margin-top:0">기본적으로 모두 꺼져 있습니다. API 설명:
+      <a href="https://github.com/michaeldale/smartclock-oss/blob/main/docs/specifications/integrations-api.md" target="_blank" rel="noopener">Integrations API</a></p>
 
     <div class="integ">
-      <div class="row"><label for="facesapi">Custom faces<span class="hint">Design faces as JSON and send them over HTTP or MQTT, with live values like {time} and {temp}</span></label>
+      <div class="row"><label for="facesapi">커스텀 페이스<span class="hint">JSON으로 화면을 설계해 HTTP/MQTT로 전송 ({time}, {temp} 등 변수 지원)</span></label>
         <label class="switch"><input type="checkbox" id="facesapi" data-key="facesapi"><span></span></label></div>
       <div id="facesBox" hidden>
-        <div class="row"><span class="lbl">API key<span class="hint">Send as the X-Api-Key header (or ?key=) from scripts</span></span>
-          <button class="btn" onclick="newKey()">New key</button></div>
-        <code class="key" id="apiKey">No key yet; press New key</code>
-        <div class="sub">Your faces</div>
+        <div class="row"><span class="lbl">API 키<span class="hint">스크립트에서 X-Api-Key 헤더 또는 ?key= 로 전달</span></span>
+          <button class="btn" onclick="newKey()">새 키 발급</button></div>
+        <code class="key" id="apiKey">키 없음; 새 키 발급을 누르세요</code>
+        <div class="sub">저장된 페이스</div>
         <div class="chips" id="faceList"></div>
-        <div class="grid2"><div class="field"><label for="faceName">Name</label><input type="text" id="faceName" placeholder="e.g. power" spellcheck="false"></div>
-          <div class="field"><label>&nbsp;</label><button class="btn" onclick="faceExample()">Insert example</button></div></div>
-        <div class="field"><label for="faceJson">Face JSON</label><textarea id="faceJson" spellcheck="false"></textarea></div>
-        <div class="btns"><button class="btn primary" onclick="saveFace(true)">Save &amp; show</button><button class="btn" onclick="saveFace(false)">Save</button></div>
+        <div class="grid2"><div class="field"><label for="faceName">이름</label><input type="text" id="faceName" placeholder="예: power" spellcheck="false"></div>
+          <div class="field"><label>&nbsp;</label><button class="btn" onclick="faceExample()">예시 불러오기</button></div></div>
+        <div class="field"><label for="faceJson">페이스 JSON</label><textarea id="faceJson" spellcheck="false"></textarea></div>
+        <div class="btns"><button class="btn primary" onclick="saveFace(true)">저장 및 표시</button><button class="btn" onclick="saveFace(false)">저장</button></div>
       </div>
     </div>
 
     <div class="integ">
-      <div class="row"><label for="hacompat">Home Assistant dashboards<span class="hint">For the geekmagic-hacs integration, which pushes rendered dashboards as photos</span></label>
+      <div class="row"><label for="hacompat">Home Assistant 대시보드<span class="hint">geekmagic-hacs 연동용 호환 API (렌더링된 대시보드를 사진으로 전송)</span></label>
         <label class="switch"><input type="checkbox" id="hacompat" data-key="hacompat"><span></span></label></div>
-      <p class="note" id="haNote" hidden>That integration cannot sign in, so while this is on anyone on your network can manage photos, choose the face and set the brightness without the password. WiFi, the password and firmware stay protected. Add the clock in Home Assistant by its address.</p>
+      <p class="note" id="haNote" hidden>해당 연동은 로그인을 지원하지 않으므로, 활성화 시 같은 네트워크에서 비밀번호 없이 사진·페이스·밝기를 제어할 수 있습니다(WiFi·비밀번호·펌웨어는 보호됨).</p>
     </div>
 
     <div class="integ">
-      <div class="row"><label for="mqtt">MQTT<span class="hint">Home Assistant discovery: backlight, face, weather sensors; custom faces on topics too</span></label>
+      <div class="row"><label for="mqtt">MQTT<span class="hint">Home Assistant 자동 탐색(Discovery): 백라이트, 페이스, 날씨 센서 지원</span></label>
         <label class="switch"><input type="checkbox" id="mqtt" data-key="mqtt"><span></span></label></div>
       <div id="mqttBox" hidden>
-        <div class="grid2"><div class="field"><label for="mqtthost">Broker</label><input type="text" id="mqtthost" placeholder="homeassistant.local" spellcheck="false"></div>
-          <div class="field"><label for="mqttport">Port</label><input type="text" id="mqttport" inputmode="numeric" placeholder="1883"></div>
-          <div class="field"><label for="mqttuser">Username</label><input type="text" id="mqttuser" autocomplete="off" spellcheck="false"></div>
-          <div class="field"><label for="mqttpass">Password</label><input type="password" id="mqttpass" autocomplete="new-password"></div></div>
-        <div class="field"><label for="mqttbase">Topic</label><input type="text" id="mqttbase" spellcheck="false"></div>
-        <div class="btns"><button class="btn primary" onclick="saveMqtt()">Save &amp; connect</button></div>
+        <div class="grid2"><div class="field"><label for="mqtthost">브로커 주소</label><input type="text" id="mqtthost" placeholder="homeassistant.local" spellcheck="false"></div>
+          <div class="field"><label for="mqttport">포트</label><input type="text" id="mqttport" inputmode="numeric" placeholder="1883"></div>
+          <div class="field"><label for="mqttuser">사용자명</label><input type="text" id="mqttuser" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="mqttpass">비밀번호</label><input type="password" id="mqttpass" autocomplete="new-password"></div></div>
+        <div class="field"><label for="mqttbase">기본 토픽</label><input type="text" id="mqttbase" spellcheck="false"></div>
+        <div class="btns"><button class="btn primary" onclick="saveMqtt()">저장 및 연결</button></div>
         <p class="note" id="mqttStatus">—</p>
       </div>
     </div>
   </section>
 
   <section class="card">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Firmware update</h2>
-    <div class="drop" id="drop"><strong>Choose a firmware .bin</strong><br><span id="fwName">or drop it here</span></div>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>펌웨어 업데이트</h2>
+    <div class="drop" id="drop"><strong>펌웨어 .bin 파일 선택</strong><br><span id="fwName">또는 여기에 끌어다 놓기</span></div>
     <input type="file" id="fw" accept=".bin" hidden>
     <div class="progress" id="prog"><i></i></div>
     <div class="msg" id="fwMsg"></div>
-    <div class="btns"><button class="btn primary" id="fwBtn" onclick="ota()" disabled>Install update</button></div>
-    <p class="note">Only SmartClock firmware images are accepted; the image is checked before anything is written. Keep the clock powered until it restarts.</p>
+    <div class="btns"><button class="btn primary" id="fwBtn" onclick="ota()" disabled>업데이트 설치</button></div>
+    <p class="note">유효한 SmartClock 펌웨어 이미지만 허용되며 쓰기 전에 무결성을 검증합니다. 재시작될 때까지 전원을 끄지 마세요.</p>
   </section>
 
   <section class="card">
-    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>System</h2>
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>시스템 정보</h2>
     <dl>
-      <dt>Firmware</dt><dd id="sVer">—</dd>
-      <dt>Project</dt><dd><a href="https://github.com/michaeldale/smartclock-oss" target="_blank" rel="noopener">github.com/michaeldale/smartclock-oss</a></dd>
-      <dt>LAN address</dt><dd id="sIp">—</dd>
-      <dt>Hostname</dt><dd id="sHost">—</dd>
-      <dt>Setup network</dt><dd id="sAp">Smart Weather Clock</dd>
-      <dt>Storage</dt><dd id="sFs">—</dd>
-      <dt>Free memory</dt><dd id="sHeap">—</dd>
-      <dt>Last reset</dt><dd id="sReset">—</dd>
+      <dt>펌웨어</dt><dd id="sVer">—</dd>
+      <dt>원본 프로젝트</dt><dd><a href="https://github.com/michaeldale/smartclock-oss" target="_blank" rel="noopener">github.com/michaeldale/smartclock-oss</a></dd>
+      <dt>LAN IP</dt><dd id="sIp">—</dd>
+      <dt>호스트명</dt><dd id="sHost">—</dd>
+      <dt>설정 AP</dt><dd id="sAp">Smart Weather Clock</dd>
+      <dt>저장소</dt><dd id="sFs">—</dd>
+      <dt>여유 메모리</dt><dd id="sHeap">—</dd>
+      <dt>최근 리셋</dt><dd id="sReset">—</dd>
     </dl>
-    <div class="btns"><button class="btn" onclick="restart()">Restart</button>
-      <button class="btn danger" id="fmtBtn" onclick="formatFs()" hidden>Format storage</button></div>
-    <p class="note" id="fmtNote" hidden>Storage could not be mounted. Formatting erases the whole storage area, including any photos and settings from the original firmware.</p>
+    <div class="btns"><button class="btn" onclick="restart()">재시작</button>
+      <button class="btn danger" id="fmtBtn" onclick="formatFs()" hidden>저장소 포맷</button></div>
+    <p class="note" id="fmtNote" hidden>저장소를 마운트할 수 없습니다. 포맷하면 기존 사진과 설정이 모두 삭제됩니다.</p>
 
     <div class="settings">
-    <div class="sub">Password</div>
-    <p class="note" style="margin-top:0">One password protects this page and the <strong>Smart Weather Clock</strong> setup network.
-      It is not secret from anyone who can see the clock: the sign-in page has <strong>Show the password on the clock</strong>,
-      which displays it on the clock's screen for up to a minute, and the clock also shows it while setting up WiFi.</p>
-    <div class="field"><label for="newPass">New password</label>
-      <div class="pw"><input type="password" id="newPass" autocomplete="new-password" spellcheck="false" placeholder="8 to 31 characters, no spaces"><button type="button" onclick="reveal('newPass',this)">Show</button></div></div>
-    <div class="btns"><button class="btn" onclick="changePassword()">Change password</button><button class="btn" onclick="logout()">Sign out</button></div>
+    <div class="sub">비밀번호</div>
+    <p class="note" style="margin-top:0">이 페이지와 <strong>Smart Weather Clock</strong> 설정 WiFi를 보호하는 비밀번호입니다.
+      로그인 화면의 <strong>시계 화면에 비밀번호 표시</strong>를 누르면 시계 화면에 1분간 표시됩니다.</p>
+    <div class="field"><label for="newPass">새 비밀번호</label>
+      <div class="pw"><input type="password" id="newPass" autocomplete="new-password" spellcheck="false" placeholder="공백 없이 영문/숫자/기호 8~31자"><button type="button" onclick="reveal('newPass',this)">보기</button></div></div>
+    <div class="btns"><button class="btn" onclick="changePassword()">비밀번호 변경</button><button class="btn" onclick="logout()">로그아웃</button></div>
 
-    <div class="sub">Backup</div>
-    <p class="note" style="margin-top:0">Settings only; WiFi details, the password and photos are not included.</p>
-    <div class="btns"><a class="btn" href="/api/settings/export" download="smartclock-settings.json">Download backup</a>
-      <button class="btn" onclick="$('restoreFile').click()">Restore backup…</button>
+    <div class="sub">백업 및 복원</div>
+    <p class="note" style="margin-top:0">설정만 백업됩니다(WiFi 정보, 비밀번호, 사진 제외).</p>
+    <div class="btns"><a class="btn" href="/api/settings/export" download="smartclock-settings.json">설정 내보내기</a>
+      <button class="btn" onclick="$('restoreFile').click()">설정 가져오기…</button>
       <input type="file" id="restoreFile" accept=".json,application/json" hidden></div>
 
-    <div class="sub">Reset</div>
-    <div class="btns"><button class="btn danger" onclick="forgetWifi()">Forget WiFi</button>
-      <button class="btn danger" onclick="resetSettings()">Reset all settings</button></div>
-    <p class="note">Reset clears every setting and the WiFi details. Photos and the password are kept.</p>
+    <div class="sub">초기화</div>
+    <div class="btns"><button class="btn danger" onclick="forgetWifi()">WiFi 초기화</button>
+      <button class="btn danger" onclick="resetSettings()">전체 설정 초기화</button></div>
+    <p class="note">초기화 시 모든 설정과 WiFi 정보가 지워집니다(사진과 비밀번호는 유지).</p>
     </div>
   </section>
 </main>
 
 <div id="login" hidden><div class="card">
-  <h1>Sign in</h1>
-  <p class="note" style="margin-top:0">Enter the clock's password. It is shown on the clock while it is setting up WiFi.</p>
+  <h1>로그인</h1>
+  <p class="note" style="margin-top:0">시계 비밀번호를 입력하세요. WiFi 설정 중일 때는 시계 화면에 표시됩니다.</p>
   <form onsubmit="login(event)">
-    <div class="field"><label for="loginPass">Password</label>
-      <div class="pw"><input type="password" id="loginPass" autocomplete="current-password" spellcheck="false" autofocus><button type="button" onclick="reveal('loginPass',this)">Show</button></div></div>
-    <div class="btns"><button class="btn primary" type="submit">Sign in</button></div>
+    <div class="field"><label for="loginPass">비밀번호</label>
+      <div class="pw"><input type="password" id="loginPass" autocomplete="current-password" spellcheck="false" autofocus><button type="button" onclick="reveal('loginPass',this)">보기</button></div></div>
+    <div class="btns"><button class="btn primary" type="submit">로그인</button></div>
   </form>
-  <p class="note">Forgotten it? <button class="linkbtn" onclick="showOnClock()">Show the password on the clock</button> for a minute.</p>
+  <p class="note">비밀번호를 잊으셨나요? <button class="linkbtn" onclick="showOnClock()">시계 화면에 비밀번호 표시</button> (1분간)</p>
   <div class="msg" id="loginMsg"></div>
 </div></div>
 <div id="toast"></div>
-<div id="overlay"><div><div class="spin"></div><strong id="ovT">Restarting</strong><div class="note" id="ovS">The page will reconnect automatically.</div></div></div>
+<div id="overlay"><div><div class="spin"></div><strong id="ovT">재시작 중</strong><div class="note" id="ovS">잠시 후 페이지가 자동으로 다시 연결됩니다.</div></div></div>
 
 <script>
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
 let cfg={},st={},recovery=false,fwFile=null;
 
-const THEMES=[[0,'Classic','<rect x="4" y="8" width="30" height="16" rx="3"/><path d="M10 14v4M14 14v4M19 13v1M19 18v1M24 14v4M28 14v4M10 28h18"/>'],
- [3,'Dial','<circle cx="19" cy="19" r="14"/><path d="M19 10v9l6 4"/>'],
- [1,'Weather','<path d="M12 27a6 6 0 1 1 1.4-11.8A8 8 0 0 1 29 17a5 5 0 0 1-1 10z"/>'],
- [5,'Forecast','<rect x="5" y="9" width="28" height="20" rx="3"/><path d="M5 16h28M14 9v20M24 9v20"/>'],
- [6,'Flip','<rect x="6" y="8" width="11" height="22" rx="2"/><rect x="21" y="8" width="11" height="22" rx="2"/><path d="M6 19h11M21 19h11"/>'],
- [4,'Simple','<path d="M9 19h20"/>'],[2,'Photo','<rect x="6" y="8" width="26" height="22" rx="3"/><circle cx="14" cy="16" r="3"/><path d="M6 27l8-7 6 5 4-3 8 6"/>']];
+const THEMES=[[0,'클래식','<rect x="4" y="8" width="30" height="16" rx="3"/><path d="M10 14v4M14 14v4M19 13v1M19 18v1M24 14v4M28 14v4M10 28h18"/>'],
+ [3,'아날로그','<circle cx="19" cy="19" r="14"/><path d="M19 10v9l6 4"/>'],
+ [1,'날씨','<path d="M12 27a6 6 0 1 1 1.4-11.8A8 8 0 0 1 29 17a5 5 0 0 1-1 10z"/>'],
+ [5,'일기예보','<rect x="5" y="9" width="28" height="20" rx="3"/><path d="M5 16h28M14 9v20M24 9v20"/>'],
+ [6,'플립','<rect x="6" y="8" width="11" height="22" rx="2"/><rect x="21" y="8" width="11" height="22" rx="2"/><path d="M6 19h11M21 19h11"/>'],
+ [4,'심플','<path d="M9 19h20"/>'],[2,'사진','<rect x="6" y="8" width="26" height="22" rx="3"/><circle cx="14" cy="16" r="3"/><path d="M6 27l8-7 6 5 4-3 8 6"/>']];
 
 function toast(m,bad){const t=$('toast');t.textContent=m;t.className='show'+(bad?' bad':'');clearTimeout(toast.h);toast.h=setTimeout(()=>t.className='',2200)}
 async function req(path,opt){const r=await fetch(path,opt);const t=await r.text();if(r.status===401)showLogin();if(!r.ok)throw new Error(t||('HTTP '+r.status));return t}
-// ---- Sign-in
+// ---- 로그인
 function showLogin(){if(!$('login').hidden)return;$('login').hidden=false;$('loginMsg').textContent='';setTimeout(()=>$('loginPass').focus(),50)}
-async function login(e){e.preventDefault();const m=$('loginMsg');m.className='msg';m.textContent='Signing in…';
+async function login(e){e.preventDefault();const m=$('loginMsg');m.className='msg';m.textContent='로그인 중…';
   try{await req('/api/auth/login',form({password:$('loginPass').value}));$('login').hidden=true;$('loginPass').value='';
     fillConfig(await(await fetch('/config')).json());await poll();loadPhotos()}
   catch(e){m.className='msg bad';m.textContent=e.message}}
-async function showOnClock(){try{await req('/api/auth/reveal',{method:'POST'});toast('Look at the clock')}catch(e){toast(e.message,1)}}
+async function showOnClock(){try{await req('/api/auth/reveal',{method:'POST'});toast('시계 화면을 확인하세요')}catch(e){toast(e.message,1)}}
 async function logout(){try{await req('/api/auth/logout',{method:'POST'})}catch(e){}showLogin()}
 async function changePassword(){const p=$('newPass').value;
-  if(!/^[\x21-\x7e]{8,31}$/.test(p)){toast('Use 8 to 31 characters, no spaces',1);return}
-  if(!confirm('Change the password? Devices on the setup network will need the new one.'))return;
-  try{await req('/api/auth/password',form({password:p}));$('newPass').value='';toast('Password changed')}catch(e){toast(e.message,1)}}
-// ---- Backup and reset
+  if(!/^[\x21-\x7e]{8,31}$/.test(p)){toast('공백 없이 8~31자로 입력하세요',1);return}
+  if(!confirm('비밀번호를 변경할까요? 설정 AP 접속 시 새 비밀번호가 필요합니다.'))return;
+  try{await req('/api/auth/password',form({password:p}));$('newPass').value='';toast('비밀번호가 변경되었습니다')}catch(e){toast(e.message,1)}}
+// ---- 백업 및 초기화
 $('restoreFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const t=await req('/api/settings/import',{method:'POST',headers:{'Content-Type':'application/json'},body:await f.text()});
     toast(t);fillConfig(await(await fetch('/config')).json())}catch(err){toast(err.message,1)}};
-async function forgetWifi(){if(!confirm('Forget the saved WiFi network? The clock restarts and waits on its setup network.'))return;
-  try{await req('/api/wifi/forget',{method:'POST'});waitForReboot('Restarting','Join the Smart Weather Clock network to set up WiFi again.')}catch(e){toast(e.message,1)}}
-async function resetSettings(){if(!confirm('Reset all settings, including WiFi? Photos and the password are kept.'))return;
-  try{await req('/api/settings/reset',form({confirm:'reset'}));waitForReboot('Resetting','Join the Smart Weather Clock network to set up the clock again.')}catch(e){toast(e.message,1)}}
-// ---- Update check: the browser asks GitHub; the clock itself needs no internet access for this.
-const REPO='michaeldale/smartclock-oss';
-const vnum=v=>(v||'').replace(/^v/,'').split('-')[0].split('.').map(n=>+n||0);
-const newer=(a,b)=>{const x=vnum(a),y=vnum(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false};
-async function checkUpdate(current){
-  let rel=null;
-  try{const c=JSON.parse(localStorage.getItem('scRel')||'null');if(c&&Date.now()-c.at<6*3600e3)rel=c.rel}catch(e){}
-  if(!rel){try{const r=await fetch('https://api.github.com/repos/'+REPO+'/releases/latest');if(!r.ok)return;
-    const j=await r.json();rel={tag:j.tag_name,url:j.html_url};try{localStorage.setItem('scRel',JSON.stringify({at:Date.now(),rel}))}catch(e){}}catch(e){return}}
-  const b=$('updBanner');
-  if(rel&&newer(rel.tag,current)){b.hidden=false;b.innerHTML='<strong>Update available:</strong> '+rel.tag.replace(/</g,'')+
-    ' (you have '+current+'). <a href="'+encodeURI(rel.url)+'" target="_blank" rel="noopener">Download it</a>, then install it from the Firmware update card.'}
-  else b.hidden=true}
+async function forgetWifi(){if(!confirm('저장된 WiFi를 삭제할까요? 시계가 재시작되며 설정 AP 모드로 대기합니다.'))return;
+  try{await req('/api/wifi/forget',{method:'POST'});waitForReboot('재시작 중','Smart Weather Clock WiFi에 연결하여 다시 설정하세요.')}catch(e){toast(e.message,1)}}
+async function resetSettings(){if(!confirm('WiFi를 포함한 모든 설정을 초기화할까요? 사진과 비밀번호는 유지됩니다.'))return;
+  try{await req('/api/settings/reset',form({confirm:'reset'}));waitForReboot('초기화 중','Smart Weather Clock WiFi에 연결하여 다시 설정하세요.')}catch(e){toast(e.message,1)}}
 const form=o=>({method:'POST',body:new URLSearchParams(o)});
 async function set(key,value){
-  if(recovery){toast('Read-only in recovery',1);return false}
-  try{const t=await req('/api/set',form({key,value}));if(t!=='OK')throw new Error(t);toast('Saved');cfg[key]=value;return true}
-  catch(e){toast(e.message||'Save failed',1);return false}}
+  if(recovery){toast('복구 모드에서는 변경할 수 없습니다',1);return false}
+  try{const t=await req('/api/set',form({key,value}));if(t!=='OK')throw new Error(t);toast('저장됨');cfg[key]=value;return true}
+  catch(e){toast(e.message||'저장 실패',1);return false}}
 
-// RGB565 <-> #rrggbb
 const hex565=v=>{const r=(v>>11)&31,g=(v>>5)&63,b=v&31,h=x=>x.toString(16).padStart(2,'0');
   return '#'+h(Math.round(r*255/31))+h(Math.round(g*255/63))+h(Math.round(b*255/31))};
 const to565=h=>{const n=parseInt(h.slice(1),16);return((n>>19&31)<<11)|((n>>10&63)<<5)|(n>>3&31)};
+
+function wxUi(prov){
+  const kma=prov!=='openmeteo';
+  $('kmaKeyBox').hidden=!kma;
+  $('wxProviderNote').textContent=kma
+    ?'기상청 동네예보 RSS를 통해 15분마다 현재 날씨와 3일 예보를 자동 갱신합니다.'
+    :'Open-Meteo를 통해 15분마다 현재 날씨와 4일 예보를 자동 갱신합니다.';
+}
+
+async function saveKmaKey(){
+  const v=$('kmakey').value.trim();
+  if(await set('kmakey',v)){
+    $('kmakey').value='';
+    cfg.kmakeyset=v.length>=16;
+    $('kmaKeyStatus').textContent=cfg.kmakeyset?'저장됨 (초단기실황 관측 보강 활성)':'미설정 — 키 없이 기상청 동네예보 RSS 사용 중';
+    setTimeout(poll,1500);
+  }
+}
 
 function bindInputs(){
   all('[data-key]').forEach(el=>{
     const key=el.dataset.key;
     if(el.classList.contains('seg')){
-      el.querySelectorAll('button').forEach(b=>b.onclick=async()=>{if(await set(key,b.dataset.v)){paintSeg(el,b.dataset.v);if(key==='nightauto')nightRows(b.dataset.v);if(key==='city')setTimeout(poll,300)}});return}
+      el.querySelectorAll('button').forEach(b=>b.onclick=async()=>{if(await set(key,b.dataset.v)){paintSeg(el,b.dataset.v);if(key==='nightauto')nightRows(b.dataset.v);if(key==='wxprovider'){wxUi(b.dataset.v);setTimeout(poll,2500)}if(key==='city')setTimeout(poll,300)}});return}
     if(el.id==='tz'){el.onchange=()=>{const c=el.value==='custom';$('tzCustomBox').hidden=!c;if(!c)set('tz',el.value);else $('tzCustom').focus()};return}
     if(el.type==='range'){const out=el.nextElementSibling,show=()=>out.textContent=el.value+'%';
       el.addEventListener('input',()=>{show();if(el.dataset.live){clearTimeout(el.h);el.h=setTimeout(()=>set(key,el.value),250)}});
       el.addEventListener('change',()=>{clearTimeout(el.h);set(key,el.value)});el.show=show;return}
     el.onchange=async()=>{await set(key,el.type==='checkbox'?(el.checked?1:0):el.dataset.rgb565!==undefined?to565(el.value):el.value);
-      if(key==='city')setTimeout(poll,4000)};
+      if(key==='city')setTimeout(poll,2500)};
   });
+  $('krCityPick').onchange=async e=>{const v=e.target.value;if(!v)return;$('city').value=v;if(await set('city',v))setTimeout(poll,2000)};
   $('tzCustom').onchange=e=>{const v=e.target.value.trim();if(v)set('tz',v)};
   $('themeInterval').addEventListener('change',()=>{cfg.themeInterval=$('themeInterval').value;$('rotBox').hidden=!(+cfg.themeInterval>0)});
 }
@@ -453,14 +476,14 @@ function renderThemes(){
   const mask=cfg.faces===undefined?127:+cfg.faces;
   $('rotChips').innerHTML=THEMES.map(([id,name])=>`<button class="chip${mask>>id&1?' on':''}" data-id="${id}">${name}</button>`).join('');
   all('#rotChips .chip').forEach(b=>b.onclick=async()=>{const m=(cfg.faces===undefined?127:+cfg.faces)^(1<<b.dataset.id);
-    if(!m){toast('Keep at least one face',1);return}if(await set('faces',m)){cfg.faces=m;renderThemes()}});
+    if(!m){toast('최소 1개 화면은 유지해야 합니다',1);return}if(await set('faces',m)){cfg.faces=m;renderThemes()}});
   $('rotBox').hidden=!(+cfg.themeInterval>0);
 }
 
 function fillConfig(c){
   cfg=c;renderThemes();
   for(const k of ['themeInterval','brightness','nightbrightness','starttime','stoptime','ntp','city','photointerval']){const el=$(k);if(el&&c[k]!==undefined){el.value=c[k];el.show&&el.show()}}
-  if(![...$('themeInterval').options].some(o=>o.value==String(c.themeInterval))){const o=new Option(c.themeInterval+' s',c.themeInterval);$('themeInterval').add(o);$('themeInterval').value=c.themeInterval}
+  if(![...$('themeInterval').options].some(o=>o.value==String(c.themeInterval))){const o=new Option(c.themeInterval+'초',c.themeInterval);$('themeInterval').add(o);$('themeInterval').value=c.themeInterval}
   $('nightmode').checked=!!c.nightmode;$('photoclock').checked=c.photoclock!==false;
   ['facesapi','hacompat','mqtt'].forEach(k=>$(k).checked=!!c[k]);
   ['mqtthost','mqttuser','mqttbase'].forEach(k=>$(k).value=c[k]||'');$('mqttport').value=c.mqttport||1883;
@@ -469,183 +492,184 @@ function fillConfig(c){
   paintSeg(document.querySelector('[data-key=celsius]'),c.celsius?1:0);
   paintSeg(document.querySelector('[data-key=mile]'),c.mile?1:0);
   paintSeg(document.querySelector('[data-key=nightauto]'),c.nightauto?1:0);nightRows(c.nightauto);
+  const prov=c.wxprovider||'kma';
+  paintSeg(document.querySelector('[data-key=wxprovider]'),prov);wxUi(prov);
+  $('kmaKeyStatus').textContent=c.kmakeyset?'저장됨 (초단기실황 관측 보강 활성)':'미설정 — 키 없이 기상청 동네예보 RSS 사용 중';
+  if([...$('krCityPick').options].some(o=>o.value===c.city))$('krCityPick').value=c.city;
   const z=$('tz');
-  if(!c.tz){const o=new Option('Fixed offset '+(c.timezone>=0?'+':'')+(c.timezone/60)+' h (no daylight saving)','');z.add(o,0);z.value=''}
+  if(!c.tz){const o=new Option('고정 오프셋 '+(c.timezone>=0?'+':'')+(c.timezone/60)+'시간 (서머타임 없음)','');z.add(o,0);z.value=''}
   else if([...z.options].some(o=>o.value===c.tz))z.value=c.tz;
   else{z.value='custom';$('tzCustomBox').hidden=false;$('tzCustom').value=c.tz}
 }
 
 const bars=r=>{const n=r>-55?4:r>-65?3:r>-75?2:1;return '<span class="sig">'+[5,8,11,14].map((h,i)=>`<b style="height:${h}px" class="${i<n?'on':''}"></b>`).join('')+'</span>'};
-const up=s=>{const d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m`};
+const up=s=>{const d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;return d?`${d}일 ${h}시간`:h?`${h}시간 ${m}분`:`${m}분`};
 
 function fillStatus(s){
   st=s;recovery=!!s.recovery;
   $('recovery').hidden=!recovery;all('.settings').forEach(c=>c.classList.toggle('locked',recovery));
-  $('ver').textContent='Firmware '+s.version;$('sVer').textContent=s.version+(s.build?' · build '+s.build:'');
+  $('ver').textContent='펌웨어 '+s.version;$('sVer').textContent=s.version+(s.build?' · '+s.build:'');
   const pill=$('pill');
   pill.className='pill '+(recovery?'bad':s.connected?'ok':'warn');
-  pill.lastElementChild.textContent=recovery?'Recovery':s.connected?'Online':'Setup network only';
+  pill.lastElementChild.textContent=recovery?'복구 모드':s.connected?'온라인':'AP 모드';
   if(s.time){const [d,t,z]=s.time.split(' ');$('tTime').textContent=t.slice(0,5);
-    const dt=new Date(d+'T00:00:00');$('tDate').textContent=dt.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+' · '+z}
-  $('tNet').textContent=s.connected?s.ssid:'Not connected';
-  const why=s.wifiError?`Can't join ${s.ssid}: ${s.wifiError}`+(s.wifiCode?` (code ${s.wifiCode}${wifiCodes[s.wifiCode]?': '+wifiCodes[s.wifiCode]:''})`:''):'';
-  if(s.connected)$('tNetS').innerHTML=s.ip+' &nbsp;'+bars(s.rssi);else $('tNetS').textContent=why||(s.ssid?'Trying '+s.ssid:'Use the WiFi card below');
-  if(s.connected)$('wifiNow').innerHTML=`${s.ssid} · ${s.ip} · ${s.rssi} dBm`;else $('wifiNow').textContent=why||'Not connected';
+    const dt=new Date(d+'T00:00:00');$('tDate').textContent=dt.toLocaleDateString('ko-KR',{month:'short',day:'numeric',weekday:'short'})+' · '+z}
+  $('tNet').textContent=s.connected?s.ssid:'미연결';
+  const why=s.wifiError?`${s.ssid} 연결 실패: ${s.wifiError}`+(s.wifiCode?` (코드 ${s.wifiCode}${wifiCodes[s.wifiCode]?': '+wifiCodes[s.wifiCode]:''})`:''):'';
+  if(s.connected)$('tNetS').innerHTML=s.ip+' &nbsp;'+bars(s.rssi);else $('tNetS').textContent=why||(s.ssid?s.ssid+' 연결 시도 중':'아래 WiFi 설정에서 연결하세요');
+  if(s.connected)$('wifiNow').innerHTML=`${s.ssid} · ${s.ip} · ${s.rssi} dBm`;else $('wifiNow').textContent=why||'연결되지 않음';
   const f=['false','0'].includes(String(cfg.celsius));
   if(s.weather){$('tWx').textContent=Math.round(f?s.weather.temp*9/5+32:s.weather.temp)+'°'+(f?'F':'C')+' '+s.weather.main;
-    $('tWxS').textContent=(s.weather.city||'')+' · '+s.weather.desc+' · '+s.weather.humidity+'%'}
-  else{$('tWx').textContent=s.weatherError?'Unavailable':'Waiting…';
-    $('tWxS').textContent=s.weatherError||'First update on its way'}
-  $('sunTimes').textContent=s.sunset?'Dims at sunset '+s.sunset+', brightens at sunrise '+s.sunrise:'Needs weather for your city (see Weather)';
+    $('tWxS').textContent=(s.weather.city||'')+' · '+s.weather.desc+' · 습도 '+s.weather.humidity+'%'}
+  else{$('tWx').textContent=s.weatherError?'오류':'대기 중…';
+    $('tWxS').textContent=s.weatherError||'첫 날씨 업데이트 대기 중'}
+  $('sunTimes').textContent=s.sunset?'일몰 '+s.sunset+' 어둡게, 일출 '+s.sunrise+' 밝게':'날씨 위치 설정이 필요합니다';
   const ago=s.weatherAge;
-  $('wxAge').textContent=ago===undefined?(s.weatherError?'Not yet: '+s.weatherError:'Not yet'):ago<60?'Just now':ago<3600?Math.floor(ago/60)+' min ago':Math.floor(ago/3600)+' h ago';
-  $('wxLoc').textContent=s.weatherError&&!s.weather?'⚠ '+s.weatherError:s.location?'Found: '+s.location:'A city name, optionally with a country code: “Sydney, AU”.';
-  $('tUp').textContent='Up '+up(s.uptime);$('tDev').textContent=(s.heap/1024).toFixed(1)+' KB free';
-  $('sIp').textContent=s.ip||'—';$('sHost').innerHTML=`<a href="http://${s.mdns}/">${s.mdns}</a>`;$('sAp').textContent='Smart Weather Clock · '+s.apIp;
-  $('sFs').textContent=s.storageReady?'Mounted':s.storageMountFailed?'Could not mount':'Not started';
+  $('wxAge').textContent=ago===undefined?(s.weatherError?'실패: '+s.weatherError:'대기 중'):ago<60?'방금 전':ago<3600?Math.floor(ago/60)+'분 전':Math.floor(ago/3600)+'시간 전';
+  $('wxLoc').textContent=s.weatherError&&!s.weather?'⚠ '+s.weatherError:s.location?'확인된 위치: '+s.location:'도시명(예: 서울, 부산, 제주) 또는 위도,경도(예: 37.5665,126.9780)';
+  $('tUp').textContent='가동 '+up(s.uptime);$('tDev').textContent='여유 '+(s.heap/1024).toFixed(1)+' KB';
+  $('sIp').innerHTML=s.ip?`<a href="http://${s.ip}/">${s.ip}</a>`:'—';$('sHost').textContent=s.mdns||'—';$('sAp').textContent='Smart Weather Clock · '+s.apIp;
+  $('sFs').textContent=s.storageReady?'마운트됨':s.storageMountFailed?'마운트 실패':'시작 전';
   const kb=b=>(b/1024).toFixed(1)+' KB';
-  $('sHeap').textContent=kb(s.heap)+(s.heapLow?' · lowest '+kb(s.heapLow):'');
+  $('sHeap').textContent=kb(s.heap)+(s.heapLow?' · 최저 '+kb(s.heapLow):'');
   $('sReset').textContent=s.resetReason||'—';
   $('fmtBtn').hidden=$('fmtNote').hidden=!s.storageMountFailed;
 }
-async function poll(){try{const s=await(await fetch('/status')).json();fillStatus(s);if(s.signedIn===false&&!s.recovery)showLogin();if(!checkUpdate.done&&s.version){checkUpdate.done=1;checkUpdate(s.version)}}catch(e){const p=$('pill');p.className='pill bad';p.lastElementChild.textContent='Offline'}}
+async function poll(){try{const s=await(await fetch('/status')).json();fillStatus(s);if(s.signedIn===false&&!s.recovery)showLogin()}catch(e){const p=$('pill');p.className='pill bad';p.lastElementChild.textContent='오프라인'}}
 
 async function scan(){
-  const b=$('scanBtn');b.disabled=true;b.textContent='Scanning…';
+  const b=$('scanBtn');b.disabled=true;b.textContent='검색 중…';
   try{const list=await(await fetch('/scanwifi?detail=1')).json(),seen=new Map();
     list.forEach(n=>{if(n.ssid&&(!seen.has(n.ssid)||seen.get(n.ssid).rssi<n.rssi))seen.set(n.ssid,n)});
     const nets=[...seen.values()].sort((a,b)=>b.rssi-a.rssi);
-    $('nets').innerHTML=nets.length?nets.map(n=>`<li data-ssid="${encodeURIComponent(n.ssid)}">${bars(n.rssi)}<span class="name"></span>${n.secure?'<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>':''}</li>`).join(''):'<li class="empty">No networks found</li>';
+    $('nets').innerHTML=nets.length?nets.map(n=>`<li data-ssid="${encodeURIComponent(n.ssid)}">${bars(n.rssi)}<span class="name"></span>${n.secure?'<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>':''}</li>`).join(''):'<li class="empty">검색된 네트워크가 없습니다</li>';
     all('#nets li[data-ssid]').forEach(li=>{const n=decodeURIComponent(li.dataset.ssid);li.querySelector('.name').textContent=n;
       li.onclick=()=>{all('#nets li').forEach(x=>x.classList.remove('on'));li.classList.add('on');$('ssid').value=n;$('pass').focus()}});
-  }catch(e){toast('Scan failed',1)}
-  b.disabled=false;b.textContent='Scan'}
+  }catch(e){toast('검색 실패',1)}
+  b.disabled=false;b.textContent='주변 검색'}
 
 async function syncWeather(){
-  const b=$('wxSyncBtn');b.disabled=true;b.textContent='Syncing…';
-  try{await req('/api/weather/sync',{method:'POST'});toast('Weather updated')}catch(e){toast(e.message||'Sync failed',1)}
-  await poll();b.disabled=false;b.textContent='Sync now'}
+  const b=$('wxSyncBtn');b.disabled=true;b.textContent='동기화 중…';
+  try{await req('/api/weather/sync',{method:'POST'});toast('날씨가 업데이트되었습니다')}catch(e){toast(e.message||'동기화 실패',1)}
+  await poll();b.disabled=false;b.textContent='지금 동기화'}
 
-function reveal(id,b){const i=$(id),h=i.type==='password';i.type=h?'text':'password';b.textContent=h?'Hide':'Show'}
-
+function reveal(id,b){const i=$(id),h=i.type==='password';i.type=h?'text':'password';b.textContent=h?'숨기기':'보기'}
 
 function waitForReboot(title,sub){
-  $('ovT').textContent=title;$('ovS').textContent=sub||'The page will reconnect automatically.';$('overlay').style.display='grid';
+  $('ovT').textContent=title;$('ovS').textContent=sub||'잠시 후 페이지가 자동으로 다시 연결됩니다.';$('overlay').style.display='grid';
   let n=0;const t0=Date.now();
   const tick=async()=>{n++;if(Date.now()-t0>4000)try{const r=await fetch('/version',{cache:'no-store'});if(r.ok){location.reload();return}}catch(e){}
-    if(n>90){$('ovS').textContent='Still not back. If the network changed, find the clock at '+(st.mdns||'its .local name')+', in your router\'s client list, or on the setup network.';}
+    if(n>90){$('ovS').textContent='응답이 지연되고 있습니다. 공유기 목록에서 기기 IP('+(st.mdns||'smartclock')+')를 확인하거나 설정 AP에 접속해 보세요.';}
     setTimeout(tick,1500)};
   setTimeout(tick,1500)}
 
-// ESP8266 disconnect reasons (WiFiDisconnectReason), as reported in /status wifiCode.
-const wifiCodes={2:'authentication expired',3:'the router dropped the clock',4:'association expired',5:'the router has too many clients',
-  6:'not authenticated',7:'not associated',8:'left the network',15:'password handshake timed out, check the password',
-  16:'group key timed out',18:'unsupported group cipher',19:'unsupported cipher',20:'unsupported security mode, try WPA2 (not WPA3-only)',
-  23:'802.1X sign-in failed',24:'cipher rejected',200:'lost the signal',201:'network not found',202:'authentication failed, check the password',
-  203:'the router refused the connection',204:'password handshake timed out, check the password'};
+const wifiCodes={2:'인증 만료',3:'공유기가 연결을 끊음',4:'연결 시간 초과',5:'공유기 최대 접속 수 초과',
+  6:'미인증',7:'연결되지 않음',8:'네트워크 이탈',15:'비밀번호 핸드셰이크 시간 초과 (비밀번호 확인)',
+  16:'그룹 키 시간 초과',18:'지원하지 않는 암호화',19:'지원하지 않는 보안 방식',20:'지원하지 않는 보안 모드 (WPA2 사용 권장)',
+  23:'802.1X 인증 실패',24:'암호화 거부됨',200:'신호 끊김',201:'네트워크를 찾을 수 없음',202:'비밀번호 인증 실패',
+  203:'공유기가 연결을 거부함',204:'비밀번호 핸드셰이크 시간 초과 (비밀번호 확인)'};
 async function connect(){
   const ssid=$('ssid').value.trim(),password=$('pass').value;
-  if(!ssid){toast('Choose a network',1);return}
-  // No confirm(): phone captive-portal windows suppress it (returns false), so the button did nothing.
-  try{await req('/connect',form({ssid,password}));waitForReboot('Connecting to '+ssid,'If the network is different, reconnect this device to it, then open '+(st.mdns||'its .local name')+'.')}
-  catch(e){toast(e.message||'Could not save WiFi',1)}}
+  if(!ssid){toast('네트워크를 선택하거나 입력하세요',1);return}
+  try{await req('/connect',form({ssid,password}));waitForReboot(ssid+' 연결 중','새 네트워크로 전환한 뒤 공유기에서 확인된 시계 IP로 접속하세요.')}
+  catch(e){toast(e.message||'WiFi 저장 실패',1)}}
 
-async function restart(){if(!confirm('Restart the clock?'))return;try{await fetch('/restart',{method:'POST'})}catch(e){}waitForReboot('Restarting')}
+async function restart(){if(!confirm('시계를 재시작할까요?'))return;try{await fetch('/restart',{method:'POST'})}catch(e){}waitForReboot('재시작 중')}
 
-async function formatFs(){if(!confirm('Erase the clock storage area? This cannot be undone.'))return;
-  try{await req('/format_storage?confirm=erase',{method:'POST'});waitForReboot('Formatting storage')}catch(e){toast(e.message,1)}}
+async function formatFs(){if(!confirm('시계 저장소를 포맷할까요? 모든 사진과 설정이 삭제되며 복구할 수 없습니다.'))return;
+  try{await req('/format_storage?confirm=erase',{method:'POST'});waitForReboot('저장소 포맷 중')}catch(e){toast(e.message,1)}}
 
-function pickFw(f){fwFile=f;$('fwName').textContent=f?`${f.name} · ${(f.size/1024).toFixed(0)} KB`:'or drop it here';$('fwBtn').disabled=!f;$('fwMsg').textContent=''}
+function pickFw(f){fwFile=f;$('fwName').textContent=f?`${f.name} · ${(f.size/1024).toFixed(0)} KB`:'또는 여기에 끌어다 놓기';$('fwBtn').disabled=!f;$('fwMsg').textContent=''}
 function ota(){
   if(!fwFile)return;
   const m=$('fwMsg'),p=$('prog'),bar=p.firstElementChild,btn=$('fwBtn');
-  m.className='msg';m.textContent='Uploading…';p.style.display='block';bar.style.width='0';btn.disabled=true;
+  m.className='msg';m.textContent='업로드 중…';p.style.display='block';bar.style.width='0';btn.disabled=true;
   const fd=new FormData();fd.append('update',fwFile,fwFile.name);
   const x=new XMLHttpRequest();x.open('POST','/update_ota');
-  x.upload.onprogress=e=>{if(e.lengthComputable){const v=Math.round(e.loaded/e.total*100);bar.style.width=v+'%';m.textContent=v<100?`Uploading… ${v}%`:'Verifying…'}};
-  x.onload=()=>{if(x.status===200&&x.responseText==='OK'){m.className='msg ok';m.textContent='Verified. Installing…';waitForReboot('Installing update','Keep the clock powered. This takes about 30 seconds.')}
-    else{m.className='msg bad';m.textContent=x.responseText||'Update rejected';btn.disabled=false}};
-  x.onerror=()=>{m.className='msg bad';m.textContent='Upload failed';btn.disabled=false};
+  x.upload.onprogress=e=>{if(e.lengthComputable){const v=Math.round(e.loaded/e.total*100);bar.style.width=v+'%';m.textContent=v<100?`업로드 중… ${v}%`:'검증 중…'}};
+  x.onload=()=>{if(x.status===200&&x.responseText==='OK'){m.className='msg ok';m.textContent='검증 완료. 설치 중…';waitForReboot('업데이트 설치 중','전원을 끄지 마세요. 약 30초 정도 소요됩니다.')}
+    else{m.className='msg bad';m.textContent=x.responseText||'업데이트 거부됨';btn.disabled=false}};
+  x.onerror=()=>{m.className='msg bad';m.textContent='업로드 실패';btn.disabled=false};
   x.send(fd)}
 const drop=$('drop');
 drop.onclick=()=>$('fw').click();$('fw').onchange=e=>pickFw(e.target.files[0]);
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');pickFw(e.dataTransfer.files[0])};
 
-// ---- Integrations
+// ---- 외부 연동
 function integRows(){$('facesBox').hidden=!$('facesapi').checked;$('haNote').hidden=!$('hacompat').checked;$('mqttBox').hidden=!$('mqtt').checked}
 async function loadInteg(){integRows();
-  try{const d=JSON.parse(await req('/api/integrations'));$('apiKey').textContent=d.apiKey||'No key yet; press New key';
-    $('mqttStatus').textContent='Status: '+d.mqttStatus;$('mqttbase').placeholder=d.mqttTopic;$('mqttpass').placeholder=d.mqttPassSet?'Saved; type to replace':'';
+  try{const d=JSON.parse(await req('/api/integrations'));$('apiKey').textContent=d.apiKey||'키 없음; 새 키 발급을 누르세요';
+    $('mqttStatus').textContent='상태: '+d.mqttStatus;$('mqttbase').placeholder=d.mqttTopic;$('mqttpass').placeholder=d.mqttPassSet?'저장됨 (변경 시 입력)':'';
     if($('facesapi').checked)loadFaces()}catch(e){}}
-async function newKey(){if($('apiKey').textContent.length>20&&!confirm('Replace the API key? Scripts using the old one stop working.'))return;
-  try{await req('/api/integrations',form({action:'newkey'}));loadInteg();toast('New API key')}catch(e){toast(e.message,1)}}
+async function newKey(){if($('apiKey').textContent.length>20&&!confirm('API 키를 재발급할까요? 기존 키를 쓰는 스크립트가 중단됩니다.'))return;
+  try{await req('/api/integrations',form({action:'newkey'}));loadInteg();toast('새 API 키 발급됨')}catch(e){toast(e.message,1)}}
 async function loadFaces(){try{const d=JSON.parse(await req('/api/faces')),box=$('faceList');box.innerHTML='';
-  if(!d.faces.length)box.innerHTML='<span class="note">None yet. Try Insert example, then Save &amp; show.</span>';
+  if(!d.faces.length)box.innerHTML='<span class="note">저장된 페이스가 없습니다. 예시 불러오기 후 저장해 보세요.</span>';
   d.faces.forEach(n=>{const c=document.createElement('span');c.className='chip'+(d.showing===n?' on':'');c.textContent=n+' ';
     const mk=(t,fn)=>{const b=document.createElement('button');b.className='linkbtn';b.style.marginLeft='6px';b.textContent=t;b.onclick=fn;c.appendChild(b)};
-    mk('show',async()=>{try{await req('/api/faces/show',form({name:n}));loadFaces()}catch(e){toast(e.message,1)}});
-    mk('edit',async()=>{try{$('faceName').value=n;$('faceJson').value=JSON.stringify(JSON.parse(await req('/api/faces/get?name='+n)),null,1)}catch(e){toast(e.message,1)}});
-    mk('delete',async()=>{if(!confirm('Delete face '+n+'?'))return;try{await req('/api/faces/delete',form({name:n}));loadFaces()}catch(e){toast(e.message,1)}});
+    mk('표시',async()=>{try{await req('/api/faces/show',form({name:n}));loadFaces()}catch(e){toast(e.message,1)}});
+    mk('편집',async()=>{try{$('faceName').value=n;$('faceJson').value=JSON.stringify(JSON.parse(await req('/api/faces/get?name='+n)),null,1)}catch(e){toast(e.message,1)}});
+    mk('삭제',async()=>{if(!confirm(n+' 페이스를 삭제할까요?'))return;try{await req('/api/faces/delete',form({name:n}));loadFaces()}catch(e){toast(e.message,1)}});
     box.appendChild(c)})}catch(e){}}
 function faceExample(){$('faceName').value=$('faceName').value||'example';$('faceJson').value=JSON.stringify({bg:'#000000',items:[
-  {type:'text',x:120,y:24,text:'{dow} {day} {mon3}',font:2,color:'#9aa0a6',align:'mc',bg:'#000000',pad:200},
+  {type:'text',x:120,y:24,text:'{date} {dow}',font:2,color:'#9aa0a6',align:'mc',bg:'#000000',pad:200},
   {type:'text',x:120,y:78,text:'{time}',font:6,color:'#ffa826',align:'mc',bg:'#000000',pad:220},
   {type:'ring',x:60,y:170,r:44,w:8,value:'{hum}',max:100,color:'#6ab7ff'},
   {type:'text',x:60,y:170,text:'{hum}%',font:4,color:'#ffffff',align:'mc',bg:'#000000',pad:60},
   {type:'icon',x:180,y:155,size:56,icon:'{icon}',bg:'#000000'},
   {type:'text',x:180,y:205,text:'{temp} {unit}',font:4,color:'#4cd9a0',align:'mc',bg:'#000000',pad:90}]},null,1)}
 async function saveFace(show){const n=$('faceName').value.trim().toLowerCase();let body;
-  if(!/^[a-z0-9_-]{1,20}$/.test(n)){toast('Name: 1-20 of a-z 0-9 _ -',1);return}
-  try{body=JSON.stringify(JSON.parse($('faceJson').value))}catch(e){toast('The JSON is not valid: '+e.message,1);return}
-  try{await req('/api/faces?name='+n+(show?'&show=1':''),{method:'POST',headers:{'Content-Type':'application/json'},body});toast(show?'Saved and showing':'Saved');loadFaces()}catch(e){toast(e.message,1)}}
+  if(!/^[a-z0-9_-]{1,20}$/.test(n)){toast('이름은 영문 소문자/숫자/_/- 1~20자',1);return}
+  try{body=JSON.stringify(JSON.parse($('faceJson').value))}catch(e){toast('JSON 형식 오류: '+e.message,1);return}
+  try{await req('/api/faces?name='+n+(show?'&show=1':''),{method:'POST',headers:{'Content-Type':'application/json'},body});toast(show?'저장 및 표시됨':'저장됨');loadFaces()}catch(e){toast(e.message,1)}}
 async function saveMqtt(){const keys=['mqtthost','mqttport','mqttuser','mqttbase'];
   for(const k of keys)if(!await set(k,$(k).value.trim()))return;
   if($('mqttpass').value&&!await set('mqttpass',$('mqttpass').value))return;$('mqttpass').value='';
   setTimeout(loadInteg,3000)}
 ['facesapi','hacompat','mqtt'].forEach(id=>$(id).addEventListener('change',()=>setTimeout(loadInteg,300)));
 
-// ---- Photos: crop to 240x240 and encode as a baseline JPEG in the browser
+// ---- 사진 업로드 (브라우저에서 240x240 JPEG 변환)
 async function loadPhotos(){
   try{const d=await(await fetch('/api/photos')).json(),list=$('phList');
-    list.innerHTML=d.files.length?'':'<p class="note" style="grid-column:1/-1;margin:0">No photos yet.</p>';
+    list.innerHTML=d.files.length?'':'<p class="note" style="grid-column:1/-1;margin:0">등록된 사진이 없습니다.</p>';
     d.files.forEach(f=>{const el=document.createElement('div');el.className='ph';
       const shown=/\.jpe?g$/i.test(f.name);if(f.enabled===false)el.classList.add('off');
-      el.innerHTML='<img alt=""><button title="Delete">×</button>'+(shown?'<button class="eye" title="In slideshow">'+(f.enabled===false?'–':'●')+'</button>':'<span class="tag">Not shown</span>');
+      el.innerHTML='<img alt=""><button title="삭제">×</button>'+(shown?'<button class="eye" title="슬라이드쇼 포함">'+(f.enabled===false?'–':'●')+'</button>':'<span class="tag">표시 안 함</span>');
       const eye=el.querySelector('.eye');if(eye)eye.onclick=async()=>{try{await req('/photo/toggle?name='+encodeURIComponent(f.name)+'&state='+(f.enabled===false?1:0));loadPhotos()}catch(e){toast(e.message,1)}};
       el.querySelector('img').src='/photo/'+encodeURIComponent(f.name);
-      el.querySelector('button[title=Delete]').onclick=async()=>{if(!confirm('Delete this photo?'))return;
+      el.querySelector('button[title=삭제]').onclick=async()=>{if(!confirm('이 사진을 삭제할까요?'))return;
         try{await req('/api/photos/delete',form({name:f.name}));loadPhotos()}catch(e){toast(e.message,1)}};
       list.appendChild(el)});
     if(d.total){const pct=Math.round(d.used/d.total*100);$('phMeter').style.width=pct+'%';
-      $('phNote').textContent=`${d.files.length} photo${d.files.length==1?'':'s'} · storage ${pct}% used (${(d.used/1048576).toFixed(1)} of ${(d.total/1048576).toFixed(1)} MB). Tap the eye to leave a photo out of the slideshow.`}
+      $('phNote').textContent=`사진 ${d.files.length}장 · 저장소 ${pct}% 사용 (${(d.used/1048576).toFixed(1)} / ${(d.total/1048576).toFixed(1)} MB). 눈 아이콘으로 슬라이드쇼 제외 가능.`}
   }catch(e){}}
 function cropTo240(file){return new Promise((ok,bad)=>{const img=new Image(),url=URL.createObjectURL(file);
   img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=240;const s=Math.min(img.naturalWidth,img.naturalHeight);
     c.getContext('2d').drawImage(img,(img.naturalWidth-s)/2,(img.naturalHeight-s)/2,s,s,0,0,240,240);URL.revokeObjectURL(url);
-    c.toBlob(b=>b?ok(b):bad(new Error('Could not encode')),'image/jpeg',0.85)};
-  img.onerror=()=>{URL.revokeObjectURL(url);bad(new Error('Not an image'))};img.src=url})}
+    c.toBlob(b=>b?ok(b):bad(new Error('인코딩 실패')),'image/jpeg',0.85)};
+  img.onerror=()=>{URL.revokeObjectURL(url);bad(new Error('이미지 파일이 아닙니다'))};img.src=url})}
 async function addPhotos(files){
-  if(recovery){toast('Read-only in recovery',1);return}
+  if(recovery){toast('복구 모드에서는 변경할 수 없습니다',1);return}
   for(const file of files){
-    const tile=document.createElement('div');tile.className='ph busy';tile.textContent='Uploading…';$('phList').prepend(tile);
+    const tile=document.createElement('div');tile.className='ph busy';tile.textContent='업로드 중…';$('phList').prepend(tile);
     try{const blob=await cropTo240(file);
       const base=(file.name.replace(/\.[^.]*$/,'').toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'')||'photo').slice(0,14);
       const name=base+'-'+Date.now().toString(36).slice(-5)+'.jpg';
       const fd=new FormData();fd.append('photo',blob,name);
       const r=await fetch('/api/photos/upload',{method:'POST',body:fd});const t=await r.text();
-      if(!r.ok||t!=='OK')throw new Error(t||'Upload failed');
+      if(!r.ok||t!=='OK')throw new Error(t||'업로드 실패');
     }catch(e){toast(file.name+': '+e.message,1)}
     tile.remove()}
-  toast('Photos updated');loadPhotos()}
+  toast('사진이 업데이트되었습니다');loadPhotos()}
 const phDrop=$('phDrop');
 phDrop.onclick=()=>$('phFile').click();$('phFile').onchange=e=>{addPhotos([...e.target.files]);e.target.value=''};
 phDrop.ondragover=e=>{e.preventDefault();phDrop.classList.add('over')};phDrop.ondragleave=()=>phDrop.classList.remove('over');
 phDrop.ondrop=e=>{e.preventDefault();phDrop.classList.remove('over');addPhotos([...e.dataTransfer.files].filter(f=>f.type.startsWith('image/')))};
 
-all('select.hours').forEach(s=>{for(let h=0;h<24;h++)s.add(new Option((h%12||12)+(h<12?' am':' pm'),h))});
+all('select.hours').forEach(s=>{for(let h=0;h<24;h++)s.add(new Option((h<12?'오전 ':'오후 ')+(h%12||12)+'시',h))});
 bindInputs();renderThemes();
-(async()=>{try{fillConfig(await(await fetch('/config')).json())}catch(e){toast('Could not load settings',1)}await poll();loadPhotos();loadInteg();setInterval(poll,5000)})();
+(async()=>{try{fillConfig(await(await fetch('/config')).json())}catch(e){toast('설정을 불러오지 못했습니다',1)}await poll();loadPhotos();loadInteg();setInterval(poll,5000)})();
 </script>
 </body>
 </html>
