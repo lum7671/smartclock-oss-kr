@@ -228,7 +228,8 @@ a{color:var(--accent)}
       <div class="seg" data-key="celsius"><button data-v="1">°C</button><button data-v="0">°F</button></div></div>
     <div class="row"><span class="lbl">풍속 단위</span>
       <div class="seg" data-key="mile"><button data-v="0">km/h</button><button data-v="1">mph</button></div></div>
-    <div class="field"><label for="ntp">NTP 시간 서버</label><input type="text" id="ntp" data-key="ntp" spellcheck="false"></div>
+    <div class="field"><label for="ntp">NTP 시간 서버</label><input type="text" id="ntp" data-key="ntp" spellcheck="false">
+      <span class="hint" id="ntpHint" style="font-size:12.5px;color:var(--muted)">응답 없으면 기본 서버(pool.ntp.org)로 자동 전환됩니다</span></div>
   </section>
 
   <section class="card settings">
@@ -553,7 +554,9 @@ function fillStatus(s){
   pill.className='pill '+(recovery?'bad':s.connected?'ok':'warn');
   pill.lastElementChild.textContent=recovery?'복구 모드':s.connected?'온라인':'AP 모드';
   if(s.time){const [d,t,z]=s.time.split(' ');$('tTime').textContent=t.slice(0,5);
-    const dt=new Date(d+'T00:00:00');$('tDate').textContent=dt.toLocaleDateString('ko-KR',{month:'short',day:'numeric',weekday:'short'})+' · '+z}
+    const dt=new Date(d+'T00:00:00');$('tDate').textContent=dt.toLocaleDateString('ko-KR',{month:'short',day:'numeric',weekday:'short'})+' · '+z+(s.ntpFallback?' (대체 NTP)':'')}
+  else{$('tDate').textContent=s.ntpFallback?'대체 NTP 시도 중 ('+s.ntpFallback+')':'NTP 동기화 대기 중'}
+  $('ntpHint').textContent=s.ntpFallback?'⚠ 설정 서버 응답 없음 · 대체 서버 사용 중: '+s.ntpFallback:'응답 없으면 기본 서버(pool.ntp.org)로 자동 전환됩니다';
   $('tNet').textContent=s.connected?s.ssid:'미연결';
   const why=s.wifiError?`${s.ssid} 연결 실패: ${s.wifiError}`+(s.wifiCode?` (코드 ${s.wifiCode}${wifiCodes[s.wifiCode]?': '+wifiCodes[s.wifiCode]:''})`:''):'';
   if(s.connected)$('tNetS').innerHTML=s.ip+' &nbsp;'+bars(s.rssi);else $('tNetS').textContent=why||(s.ssid?s.ssid+' 연결 시도 중':'아래 WiFi 설정에서 연결하세요');

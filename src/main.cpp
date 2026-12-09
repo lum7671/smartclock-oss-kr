@@ -27,7 +27,7 @@
 #include "kr_font.h"
 
 
-#define FW_VERSION "1.3.2-kr.7"   // see CHANGELOG.md
+#define FW_VERSION "1.3.2-kr.8"   // see CHANGELOG.md
 #include "build_info.h"   // FW_BUILD: commit, "+" if uncommitted changes, build time
 const char* firmwareVersion() { return FW_VERSION; }
 
@@ -64,6 +64,8 @@ bool Config::load() {
   password    = doc["password"]    | password;
   city        = doc["city"]        | city;
   ntp         = doc["ntp"]         | ntp;
+  ntp.trim();
+  if (ntp.isEmpty()) ntp = "pool.ntp.org";
   if (doc["lat5"].is<long>() && doc["lon5"].is<long>()) {   // 1e-5 degrees
     lat = (doc["lat5"].as<long>()) / 1e5f;
     lon = (doc["lon5"].as<long>()) / 1e5f;
@@ -378,10 +380,61 @@ void handleWeatherLocate() {
 }
 
 // ---------------------------- Time ------------------------------------------
-// A POSIX TZ rule lets libc apply daylight saving; a bare offset (stock) cannot.
+// lwIP low-flash builds keep SNTP_MAX_SERVERS=1, so configTime() only queries one
+// server at a time. Rotate to built-in fallbacks if cfg.ntp does not answer, and
+// stop blocking faces on "시간 동기화 중" once every candidate has been tried.
+static const char* const NTP_FALLBACKS[] = { "pool.ntp.org", "time.google.com" };
+constexpr uint8_t  NTP_CANDIDATES = 1 + sizeof(NTP_FALLBACKS) / sizeof(NTP_FALLBACKS[0]);
+constexpr uint32_t NTP_STEP_MS    = 10000;
+constexpr uint32_t NTP_RETRY_MS   = 60000;
+uint8_t     ntpIdx     = 0;
+uint32_t    ntpTriedAt = 0;
+bool        ntpGiveUp  = false;
+const char* ntpActive  = "";
+
+const char* ntpServerAt(uint8_t idx) {
+  if (idx == 0) return cfg.ntp.length() ? cfg.ntp.c_str() : nullptr;
+  const char* fb = NTP_FALLBACKS[idx - 1];
+  return cfg.ntp == fb ? nullptr : fb;
+}
+
+void startNtpServer(uint8_t startIdx) {
+  const char* srv = nullptr;
+  uint8_t idx = startIdx;
+  for (; idx < NTP_CANDIDATES; ++idx) {
+    srv = ntpServerAt(idx);
+    if (srv) break;
+  }
+  if (!srv) { idx = 1; srv = NTP_FALLBACKS[0]; }
+  ntpIdx = idx;
+  ntpActive = srv;
+  ntpTriedAt = millis();
+  // A POSIX TZ rule lets libc apply daylight saving; a bare offset (stock) cannot.
+  if (!cfg.tz.isEmpty()) configTime(cfg.tz.c_str(), srv);
+  else configTime(cfg.timezoneMin * 60, 0, srv);
+}
+
 void applyTime() {
-  if (!cfg.tz.isEmpty()) configTime(cfg.tz.c_str(), cfg.ntp.c_str());
-  else configTime(cfg.timezoneMin * 60, 0, cfg.ntp.c_str());
+  cfg.ntp.trim();
+  if (cfg.ntp.isEmpty()) cfg.ntp = "pool.ntp.org";
+  ntpGiveUp = false;
+  startNtpServer(0);
+}
+
+void serviceNtp(bool timeValid) {
+  if (timeValid) {
+    if (ntpGiveUp) { ntpGiveUp = false; faceInvalidate(); }
+    return;
+  }
+  if (millis() - ntpTriedAt < (ntpGiveUp ? NTP_RETRY_MS : NTP_STEP_MS)) return;
+  uint8_t next = ntpIdx + 1;
+  while (next < NTP_CANDIDATES && !ntpServerAt(next)) ++next;
+  if (next >= NTP_CANDIDATES) {
+    if (!ntpGiveUp) { ntpGiveUp = true; faceInvalidate(); }
+    startNtpServer(0);
+  } else {
+    startNtpServer(next);
+  }
 }
 
 // ---------------------------- Sign-in ---------------------------------------
@@ -509,7 +562,7 @@ String configJson() {
 bool timeChanged = false, runDirty = false;
 String applySetting(const String& key, const String& val) {
   if      (key == "city")       { if (val != cfg.city) { cfg.city = val; cfg.geoFor = ""; wxRefresh = true; } }   // re-geocode
-  else if (key == "ntp")        { cfg.ntp = val; timeChanged = true; }
+  else if (key == "ntp")        { cfg.ntp = val; cfg.ntp.trim(); if (cfg.ntp.isEmpty()) cfg.ntp = "pool.ntp.org"; timeChanged = true; }
   // Stock clients send a minute offset; honour it as a fixed offset (no DST rule).
   else if (key == "timezone")   { cfg.timezoneMin = val.toInt(); cfg.tz = ""; timeChanged = true; }
   else if (key == "tz") {
@@ -1065,6 +1118,7 @@ void handleStatus() {
              t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec, _tzname[t.tm_isdst > 0 ? 1 : 0]);
     doc["time"] = buf;
   }
+  if (ntpIdx > 0 && *ntpActive) doc["ntpFallback"] = ntpActive;
   if (wx.error.length()) doc["weatherError"] = wx.error;
   if (wx.lastSuccess) doc["weatherAge"] = (millis() - wx.lastSuccess) / 1000;
   if (cfg.geoFor == cfg.city && cfg.geoName.length()) doc["location"] = cfg.geoName;
@@ -1207,6 +1261,7 @@ void loop() {
     integrationsLoop();
     time_t now = time(nullptr);
     bool timeValid = now > 1600000000;
+    serviceNtp(timeValid);
     struct tm t; localtime_r(&now, &t);
 
     static int lastBrightMin = -1;     // apply night dimming once per minute
@@ -1216,7 +1271,7 @@ void loop() {
       setBacklight(backlightOff ? 0 : isNight(t) ? cfg.nightBrightness : cfg.brightness);
     }
     if (revealUntil && (int32_t)(millis() - revealUntil) >= 0) { revealUntil = 0; faceInvalidate(); }
-    if (!revealUntil && (int32_t)(millis() - faceHoldUntil) >= 0) faceDraw(cfg.theme, t, timeValid);
+    if (!revealUntil && (int32_t)(millis() - faceHoldUntil) >= 0) faceDraw(cfg.theme, t, timeValid || ntpGiveUp);
   }
   delay(20);   // faces redraw only what changed, so a short tick is cheap
 }

@@ -168,3 +168,17 @@
   - `node --check` (웹 JS 문법) & 스코어링 10종 시나리오 검증 PASS
   - 실기기(`http://172.30.1.82/`) `V1.3.2-kr.7` OTA 배포 및 검증 완료 (`recovery: false`, `heap: 24,872 B`, `heapLow: 23,968 B`, `야탑1동` `runScore: 72 (좋음)`, `/config` `runfeels/runmin/runoptmin/runoptmax/runmax/runwind` 노출 확인)
   - `README.md` 달리기 날씨 및 설정 가이드 반영, 스크린샷 5종([kr_faces.png](images/kr_faces.png), [kr_running_faces.png](images/kr_running_faces.png), [kr_settings-overview.png](images/kr_settings-overview.png), [kr_settings-weather.png](images/kr_settings-weather.png), [kr_settings-running.png](images/kr_settings-running.png)) 갱신 완료
+
+---
+
+## v1.3.2-kr.8 개선 작업 (2026-12-09)
+
+### 1. NTP 자동 폴백 순환 및 `시간 동기화 중` 무한 대기 방지
+- [x] **원인**: `LWIP2_LOW_MEMORY_LOW_FLASH`(`LWIP_FEATURES=0`) 빌드에서 `SNTP_MAX_SERVERS=1`로 제한되어 단일 `cfg.ntp`만 조회되며, 설정된 NTP 서버(예: IP 변경 전 `172.30.1.1`)가 응답하지 않으면 `timeValid`가 영구히 `false`로 남아 `"시간 동기화 중"` 화면에서 넘어가지 못하는 문제 확인
+- [x] **NTP 폴백 순환 (`src/main.cpp`)**: `serviceNtp()` 상태 머신 추가 — 설정된 `cfg.ntp`를 10초 시도한 뒤 응답이 없으면 `pool.ntp.org`, `time.google.com` 순으로 자동 전환(10초 간격). 공백 입력·빈 값은 `pool.ntp.org`로 보정하며 사용자의 저장된 `cfg.ntp`는 보존
+- [x] **동기화 화면 통과(`ntpGiveUp`) 및 백그라운드 복구**: 모든 후보 서버가 1회 실패하면 `ntpGiveUp = true`로 전환하여 `faceDraw(..., timeValid || ntpGiveUp)`로 시계/날씨 페이스를 정상 표시하고, 이후 60초 간격으로 백그라운드 재시도를 유지하여 동기화 성공 시 즉시 실 시각으로 갱신(`isNight` 야간 밝기 및 `/status["time"]`은 `timeValid` 기준 유지)
+- [x] **웹 UI 안내 (`src/main.cpp`, `web/index.html`)**: `/status`에 `ntpFallback` 필드 노출, 상태 타일 및 NTP 설정 입력란 하단에 대체 서버 시도·사용 상태 표시
+- [x] **빌드·테스트 검증**:
+  - `uvx --from platformio pio run`: `firmware.bin` = `515,248 B` (한도 `516,096 B`, 여유 `848 B`), RAM `44,284 B` (54.1%)
+  - `python3 tests/run_safety_tests.py`: PASS
+  - `uv run --with pillow python3 tests/face_preview/run_face_preview.py`: PASS (`0`픽셀 차이)
